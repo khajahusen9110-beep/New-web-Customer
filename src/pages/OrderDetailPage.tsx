@@ -44,6 +44,7 @@ import { ScratchCard } from '../components/ScratchCard';
 import type { CustomerAddress, DeliveryAssignment, DeliveryPartner, Order, OrderItem, OrderStatusHistory } from '../lib/types';
 import { capitalize, errorMessage, rupees, shortDateTime } from '../lib/utils';
 import { useSession } from '../store/session';
+import { MASKED_CALL_NUMBER, MASKED_CALL_HINT_EN, MASKED_CALL_HINT_KN, MASKED_CALL_CLOSED_EN, MASKED_CALL_CLOSED_KN, isOrderCallable } from '../lib/maskedCall';
 
 const ACTIVE = ['pending', 'confirmed', 'preparing', 'ready', 'out_for_delivery'];
 const POLL_MS = 18_000;
@@ -250,7 +251,7 @@ export default function OrderDetailPage() {
           const pid = asg?.delivery_partner_id ?? o.delivery_partner_id;
           // The rider-location poll keeps a known partner fresh; only fetch a new/changed one here.
           if (!pid) setPartner(o.delivery_partners ?? null);
-          else if (partnerRef.current?.id !== pid) setPartner((await getDeliveryPartner(pid)) ?? o.delivery_partners ?? null);
+          else if (partnerRef.current?.id !== pid) setPartner((await getDeliveryPartner(pid, orderId)) ?? o.delivery_partners ?? null);
         } else setPartner(null);
         if (!silent) {
           const [addr, reviewed] = await Promise.all([
@@ -348,7 +349,7 @@ export default function OrderDetailPage() {
     if (!liveTracking || !partner?.id) return;
     const pid = partner.id;
     const t = setInterval(async () => {
-      const p = await getDeliveryPartner(pid);
+      const p = await getDeliveryPartner(pid, orderId);
       if (p) setPartner(p);
     }, POLL_MS);
     return () => clearInterval(t);
@@ -515,12 +516,17 @@ export default function OrderDetailPage() {
                         </span>
                       </span>
                     </span>
-                    {partner.phone && (
-                      <a className="btn btn-primary btn-sm" href={`tel:${partner.phone}`}>
+                    {isOrderCallable(order.status) && (
+                      <a className="btn btn-primary btn-sm" href={`tel:${MASKED_CALL_NUMBER}`}>
                         <Phone size={16} /> Call
                       </a>
                     )}
                   </div>
+                  <p className="muted small" style={{ margin: '4px 0 0' }} data-testid="masked-call-hint">
+                    {isOrderCallable(order.status)
+                      ? `${MASKED_CALL_HINT_KN} ${MASKED_CALL_HINT_EN}`
+                      : `${MASKED_CALL_CLOSED_KN} ${MASKED_CALL_CLOSED_EN}`}
+                  </p>
                   {riderPos ? (
                     <div className="stack-sm">
                       <div className="row between">
@@ -623,7 +629,20 @@ export default function OrderDetailPage() {
               <BillRow label="Wallet used" value={`−${rupees(order.wallet_used_amount, 2)}`} accent />
             )}
             <hr />
-            <BillRow label="Total Paid / Due" value={rupees(order.total_amount, 2)} bold accent />
+            {order.advance_state === 'awaiting' ? (
+              <>
+                <BillRow label="Order total" value={rupees(order.advance_total ?? order.total_amount, 2)} />
+                <BillRow label="Advance to pay now" value={rupees(order.total_amount, 2)} bold accent />
+              </>
+            ) : order.advance_state === 'paid' || order.advance_state === 'forfeited' ? (
+              <>
+                <BillRow label="Order total" value={rupees(order.total_amount, 2)} bold />
+                <BillRow label="Advance paid online" value={rupees(order.advance_amount ?? 0, 2)} />
+                <BillRow label="Pay in cash on delivery" value={rupees(order.cod_amount ?? 0, 2)} bold accent />
+              </>
+            ) : (
+              <BillRow label="Total Paid / Due" value={rupees(order.total_amount, 2)} bold accent />
+            )}
             <CashbackNote order={order} />
             {!awaitingPayment &&
               order.payment_method.toLowerCase() === 'upi' &&

@@ -321,6 +321,11 @@ export interface DeliveryPartner {
 }
 
 export interface Order {
+  /** Cash on Delivery with an advance: awaiting until the advance is paid, then paid; cod_amount is the cash left to pay. */
+  advance_state?: string | null;
+  advance_amount?: number | null;
+  advance_total?: number | null;
+  cod_amount?: number | null;
   id: string;
   order_number: string;
   customer_id: string;

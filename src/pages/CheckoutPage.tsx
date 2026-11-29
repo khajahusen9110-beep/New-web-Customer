@@ -15,6 +15,7 @@ import {
   getCityDeliverySettings,
   getDeliverySlots,
   getDeliveryEtaConfig,
+  getCodAdvanceQuote,
   getExpressDeliverySettings,
   getMyCodAllowed,
   multiOrderEta,
@@ -214,11 +215,25 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!selectedAddress) return;
     let cancelled = false;
-    resolveDeliveryDistanceKm(selectedAddress, cityId, hotelVendorId, isHotel, liveFix).then((d) => !cancelled && setDistanceKm(d));
+    // several shops: the distance is to the farthest shop
+    const vids = isHotel ? Array.from(new Set(hotelCart.map((i) => i.vendor_id).filter((v): v is string => !!v))) : [];
+    const run = vids.length > 1
+      ? Promise.all(vids.map((v) => resolveDeliveryDistanceKm(selectedAddress, cityId, v, true, liveFix))).then((ds) => Math.max(...ds))
+      : resolveDeliveryDistanceKm(selectedAddress, cityId, hotelVendorId, isHotel, liveFix);
+    run.then((d) => !cancelled && setDistanceKm(d));
     return () => {
       cancelled = true;
     };
-  }, [selectedAddress, cityId, hotelVendorId, isHotel, liveFix]);
+  }, [selectedAddress, cityId, hotelVendorId, isHotel, liveFix, hotelCart]);
+
+  // Food rule for one hotel, Stores rule (a fee for every shop) for shops; the platform fee only when a hotel is in the cart
+  const [hasFoodShop, setHasFoodShop] = useState(false);
+  useEffect(() => {
+    let off = false;
+    const vids = isHotel ? Array.from(new Set(hotelCart.map((i) => i.vendor_id).filter((v): v is string => !!v))) : [];
+    void Promise.all(vids.map((v) => isStoreVendor(v))).then((r) => { if (!off) setHasFoodShop(r.some((x) => !x)); });
+    return () => { off = true; };
+  }, [isHotel, hotelCart]);
 
   // Delivery options for the effective city.
   useEffect(() => {
@@ -313,14 +328,15 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!cityId || subtotal <= 0) { setFeeInfo(null); return; }
     let off = false;
-    const t = setTimeout(() => { void getCheckoutFees(cityId, distanceKm, feeAmount).then((f) => !off && setFeeInfo(f)); }, 250);
+    const kind = isHotel && shopCount <= 1 && hasFoodShop ? 'food' : 'store';
+    const t = setTimeout(() => { void getCheckoutFees(cityId, distanceKm, feeAmount, kind, Math.max(shopCount, 1), hasFoodShop).then((f) => !off && setFeeInfo(f)); }, 250);
     return () => { off = true; clearTimeout(t); };
-  }, [cityId, distanceKm, feeAmount, subtotal]);
+  }, [cityId, distanceKm, feeAmount, subtotal, isHotel, shopCount, hasFoodShop]);
   const rulesOn = feeInfo?.rules_enabled === true;
   const handlingFee = rulesOn ? feeInfo!.handling_fee : handlingBase;
   const platformFee = rulesOn ? feeInfo!.platform_fee : platformBase;
 
-  const storeAdj = isStore && storeCfg ? (storeChoice.type === 'express' ? storeCfg.express_extra_fee : -storeCfg.scheduled_discount) : 0;
+  const storeAdj = 0; // one delivery rule per kind: no extra Express / Scheduled adjustment any more
   const deliveryFee: number | null = isStore && storeCfg
     ? Math.max((rulesOn ? feeInfo!.delivery_fee : (expressCalc.fee ?? 0)) + storeAdj, 0)
     : !deliveryAvailable
@@ -346,6 +362,15 @@ export default function CheckoutPage() {
   const walletApplied = showWallet && useWallet ? Math.min(wallet.usable, payableBeforeWallet) : 0;
   // Estimate only: after placing, the server's order.total_amount is what is charged.
   const total = deliveryFee != null ? Math.max(payableBeforeWallet - walletApplied, 0) : null;
+  // Cash on Delivery needs an advance for some orders (first order, big orders): what to pay now and the rest in cash.
+  const [codAdvance, setCodAdvance] = useState({ advance: 0, rest: 0 });
+  useEffect(() => {
+    if (payment !== 'cod' || total == null || total <= 1 || !cityId) { setCodAdvance({ advance: 0, rest: 0 }); return; }
+    let active = true;
+    const t = window.setTimeout(() => { void getCodAdvanceQuote(cityId, total).then((q) => active && setCodAdvance(q)); }, 300);
+    return () => { active = false; window.clearTimeout(t); };
+  }, [payment, total, cityId]);
+  const advanceDue = payment === 'cod' ? codAdvance.advance : 0;
 
   // Refresh the coupon/wallet preview when the cart, coupon or bill changes (debounced 400 ms).
   useEffect(() => {
@@ -356,7 +381,7 @@ export default function CheckoutPage() {
 
   // Removing unavailable items is always possible; placing the order needs everything below.
   const removeMode = unavailable.length > 0 && !hotelClosed;
-  const disabled = removeMode
+  const disabled = (removeMode
     ? placing || !allChecked
     : placing ||
     loadingDelivery ||
@@ -368,7 +393,7 @@ export default function CheckoutPage() {
     expressMinNotMet ||
     !addressId ||
     !cityId ||
-    subtotal <= 0;
+    subtotal <= 0);
 
   const bottomNotice = useMemo(() => {
     if (placementError) return placementError;
@@ -482,14 +507,15 @@ export default function CheckoutPage() {
       });
       // The server's total is the truth; if it differs from the estimate, show it before paying.
       const serverTotal = Number(order.total_amount ?? 0);
-      const differs = total != null && serverTotal > 0 && Math.abs(serverTotal - total) > 1;
+      const advanceHeld = order.advance_state === 'awaiting';
+      const differs = !advanceHeld && total != null && serverTotal > 0 && Math.abs(serverTotal - total) > 1;
       if (differs) void runPreview(previewCoupon ? appliedCode : null, payableBeforeWallet, true);
       if (payment === 'upi' && differs) {
         setConfirmPay(order);
         return;
       }
       if (differs) toast(`Order placed. Amount to pay: ${rupees(serverTotal, 2)}`);
-      if (payment === 'upi') {
+      if (payment === 'upi' || advanceHeld) {
         try {
           await runUpiPayment(order.id, order.order_number || order.id);
         } catch (e) {
@@ -848,6 +874,14 @@ export default function CheckoutPage() {
                 </label>
               ))}
             </div>
+            {advanceDue > 0 && (
+              <div className="card pad" style={{ background: '#e8f5e9', marginTop: 10 }} data-testid="cod-advance-note">
+                <strong style={{ color: '#00796b' }}>ಮುಂಗಡ ಪಾವತಿ {rupees(advanceDue)} (ಉಳಿದ {rupees(codAdvance.rest)} ಡೆಲಿವರಿ ಸಮಯದಲ್ಲಿ ಕ್ಯಾಶ್)</strong>
+                <p className="small" style={{ margin: '4px 0 0' }}>
+                  ನಿಮ್ಮ ಹಣ ಸಂಪೂರ್ಣ ಸುರಕ್ಷಿತ. ತಪ್ಪುದಾರಿಗೆಳೆಯುವ (ನಕಲಿ) ಆರ್ಡರ್‌ಗಳಿಂದ ನಮ್ಮ ಹಣ ಮತ್ತು ಅಂಗಡಿಯವರ ಶ್ರಮ ಉಳಿಸಲು ನಾವು ಮುಂಗಡ ತೆಗೆದುಕೊಳ್ಳುತ್ತಿದ್ದೇವೆ. ಈ ಹಣ ನಿಮ್ಮ ಬಿಲ್‌ನಲ್ಲೇ ಸೇರುತ್ತದೆ. ಅಂಗಡಿ ಆರ್ಡರ್ ಒಪ್ಪದಿದ್ದರೆ ಅಥವಾ ವಸ್ತು ಇಲ್ಲದಿದ್ದರೆ ನಿಮ್ಮ ಮುಂಗಡ ಹಣ ವಾಲೆಟ್‌ಗೆ ಹಿಂತಿರುಗುತ್ತದೆ.
+                </p>
+              </div>
+            )}
             {!codAllowed && (
               <p className="text-danger small" style={{ marginTop: 8 }}>
                 ಕ್ಯಾಶ್ ಆನ್ ಡೆಲಿವರಿ ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಸದ್ಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ (ಹಿಂದಿನ ರದ್ದಾದ ಆರ್ಡರ್‌ಗಳ ಕಾರಣದಿಂದ). ದಯವಿಟ್ಟು UPI ಮೂಲಕ ಪಾವತಿಸಿ.
@@ -955,7 +989,9 @@ export default function CheckoutPage() {
               ) : unavailable.length ? (
                 'Remove unavailable items & continue'
               ) : (
-                `${payment === 'upi' ? 'Pay via UPI' : 'Confirm & Place Order'}${total != null ? ` • ${rupees(total)}` : ''}`
+                advanceDue > 0
+                  ? `Pay ${rupees(advanceDue)} advance & place order`
+                  : `${payment === 'upi' ? 'Pay via UPI' : 'Confirm & Place Order'}${total != null ? ` • ${rupees(total)}` : ''}`
               )}
             </button>
           </div>

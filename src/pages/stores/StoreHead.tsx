@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BadgeCheck, Box, Clock, MapPin, Phone, Sparkles, Star, Store as StoreIcon, Tag, Bike } from 'lucide-react';
+import { getCheckoutFees } from '../../lib/fees';
+import { useSession } from '../../store/session';
 import { getStoreRatingSummary, MIN_REVIEWS_FOR_STARS, type StoreMenu, type StoreRatingSummary } from '../../lib/stores';
 
 type Store = StoreMenu['store'];
@@ -19,11 +21,14 @@ export function StoreHero({ s }: { s: Store }) {
 export function StoreInfo({ s }: { s: Store }) {
   const [r, setR] = useState<StoreRatingSummary | null>(null);
   useEffect(() => { let on = true; void getStoreRatingSummary(s.id).then((x) => on && setR(x)); return () => { on = false; }; }, [s.id]);
+  const cityId = useSession((x) => x.selectedCity?.id ?? null);
+  const [fee, setFee] = useState<number | null>(null);
+  useEffect(() => { let on = true; void getCheckoutFees(cityId, 0, 0, 'store', 1).then((f) => on && setFee(f ? f.delivery_fee : null)); return () => { on = false; }; }, [cityId]);
   const stars = r && r.review_count >= MIN_REVIEWS_FOR_STARS && r.avg_rating != null ? r : null;
   return (
     <>
       <div className="store-info-card">
-        <div className="sic-name"><strong>{s.name}</strong><BadgeCheck size={22} className="sc2-verified" aria-label="Verified shop" /></div>
+        <div className="sic-name">{s.logo_url && <img className="sc3-logo big" src={s.logo_url} alt="" />}<strong>{s.name}</strong><BadgeCheck size={22} className="sc2-verified" aria-label="Verified shop" /></div>
         {s.category_name && <div className="muted">{s.category_name}</div>}
         {stars ? <div className="sic-rate"><Star size={17} fill="currentColor" /> <b>{stars.avg_rating!.toFixed(1)}</b> <span>({stars.review_count} ratings)</span></div>
           : r ? <div className="sic-new"><Sparkles size={14} /> New on SND Mart</div> : null}
@@ -32,7 +37,7 @@ export function StoreInfo({ s }: { s: Store }) {
       <div className="store-strip">
         <div><Clock size={22} /><span>{s.is_open ? 'Open now' : 'Closed now'}</span><b>{s.is_open ? 'Taking orders' : 'Back soon'}</b></div>
         {s.prep_minutes != null && <div><Box size={22} /><span>Packs in</span><b>~{s.prep_minutes} min</b></div>}
-        <div><Bike size={22} /><span>Delivery</span><b>Available</b></div>
+        <div><Bike size={22} /><span>Delivery</span><b>{fee != null ? `₹${fee}` : 'Available'}</b></div>
       </div>
     </>
   );
