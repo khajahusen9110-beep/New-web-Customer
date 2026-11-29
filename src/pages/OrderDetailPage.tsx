@@ -251,7 +251,7 @@ export default function OrderDetailPage() {
           const pid = asg?.delivery_partner_id ?? o.delivery_partner_id;
           // The rider-location poll keeps a known partner fresh; only fetch a new/changed one here.
           if (!pid) setPartner(o.delivery_partners ?? null);
-          else if (partnerRef.current?.id !== pid) setPartner((await getDeliveryPartner(pid)) ?? o.delivery_partners ?? null);
+          else if (partnerRef.current?.id !== pid) setPartner((await getDeliveryPartner(pid, orderId)) ?? o.delivery_partners ?? null);
         } else setPartner(null);
         if (!silent) {
           const [addr, reviewed] = await Promise.all([
@@ -349,7 +349,7 @@ export default function OrderDetailPage() {
     if (!liveTracking || !partner?.id) return;
     const pid = partner.id;
     const t = setInterval(async () => {
-      const p = await getDeliveryPartner(pid);
+      const p = await getDeliveryPartner(pid, orderId);
       if (p) setPartner(p);
     }, POLL_MS);
     return () => clearInterval(t);

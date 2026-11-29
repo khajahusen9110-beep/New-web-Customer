@@ -2421,7 +2421,7 @@ export function getCompletedOrderCount(userId: string): Promise<number> {
 export async function getOrderById(orderId: string): Promise<Order> {
   const joined = await supabase
     .from('orders')
-    .select(`${ORDER_DETAIL_COLS},delivery_partners(id,name,phone,latitude,longitude,vehicle_type,vehicle_number)`)
+    .select(`${ORDER_DETAIL_COLS},delivery_partners(id,name,latitude,longitude,vehicle_type,vehicle_number)`)
     .eq('id', orderId)
     .maybeSingle();
   if (!joined.error && joined.data) return joined.data as unknown as Order;
@@ -2463,10 +2463,15 @@ export const isAssignmentAccepted = (a: DeliveryAssignment | null) => {
   return s === 'accepted' || s === 'picked_up' || s === 'out_for_delivery';
 };
 
-export async function getDeliveryPartner(partnerId: string): Promise<DeliveryPartner | null> {
+export async function getDeliveryPartner(partnerId: string, orderId?: string): Promise<DeliveryPartner | null> {
+  // The rider comes without a phone number (calls go through the Sndmart masked number)
+  if (orderId) {
+    const r = await supabase.rpc('get_order_rider', { p_order_id: orderId });
+    if (!r.error && r.data) return r.data as DeliveryPartner;
+  }
   const { data } = await supabase
     .from('delivery_partners')
-    .select('id,name,phone,latitude,longitude,vehicle_type,vehicle_number')
+    .select('id,name,latitude,longitude,vehicle_type,vehicle_number')
     .eq('id', partnerId)
     .maybeSingle();
   return (data as DeliveryPartner) ?? null;
