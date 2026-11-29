@@ -1495,8 +1495,8 @@ export async function smartSearchFoodItems(
   filters: FoodSearchFilters = {},
   limit = 30,
   offset = 0,
-): Promise<{ items: ResolvedProduct[]; totalCount: number }> {
-  const { data, error } = await supabase.rpc('search_food_items', {
+): Promise<{ items: ResolvedProduct[]; totalCount: number; hint: string | null; alternative: boolean }> {
+  const args = {
     p_city_id: cityId,
     p_query: query,
     p_sort: filters.sort ?? 'relevance',
@@ -1506,10 +1506,14 @@ export async function smartSearchFoodItems(
     p_offers_only: filters.offersOnly ?? false,
     p_limit: limit,
     p_offset: offset,
-  });
+  };
+  // smart search (typos, Kannada <-> English, similar dishes); the old search stays as the fallback
+  let res = await supabase.rpc('search_food_items_v2', args);
+  if (res.error) res = await supabase.rpc('search_food_items', args);
+  const { data, error } = res;
   if (error) {
     console.warn('Food search notice:', error.message);
-    return { items: [], totalCount: 0 };
+    return { items: [], totalCount: 0, hint: null, alternative: false };
   }
   type Row = {
     id: string;
@@ -1525,6 +1529,9 @@ export async function smartSearchFoodItems(
     vendor_review_count: number;
     units_sold: number;
     total_count: number;
+    is_open?: boolean;
+    is_alternative?: boolean;
+    hint?: string | null;
   };
   const rows = (data ?? []) as Row[];
   const items: ResolvedProduct[] = rows.map((r) => ({
@@ -1550,15 +1557,15 @@ export async function smartSearchFoodItems(
     effectiveIsAvailable: true,
     variants: [],
     vendorName: r.vendor_name,
-    hotelOpen: true,
-    guaranteedAvailable: true,
+    hotelOpen: r.is_open !== false,
+    guaranteedAvailable: r.is_open !== false,
     isVeg: r.is_veg,
     vendorRating: r.vendor_rating != null ? Number(r.vendor_rating) : null,
     vendorReviewCount: Number(r.vendor_review_count ?? 0),
     discountPercent: r.discount_percent != null ? Number(r.discount_percent) : null,
     soldCount: Number(r.units_sold ?? 0),
   }));
-  return { items, totalCount: Number(rows[0]?.total_count ?? items.length) };
+  return { items, totalCount: Number(rows[0]?.total_count ?? items.length), hint: rows[0]?.hint ?? null, alternative: rows[0]?.is_alternative === true };
 }
 
 /** Logs a "committed" search (debounce settled) — used only to build Trending Searches. */

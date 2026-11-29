@@ -752,6 +752,7 @@ export default function HomePage() {
   const forceClearHotelCartAndAdd = useCart((s) => s.forceClearHotelCartAndAdd);
   // Food search shows matching DISHES directly (with their hotel + an Add button).
   const [dishResults, setDishResults] = useState<ResolvedProduct[]>([]);
+  const [dishHint, setDishHint] = useState<{ hint: string | null; alternative: boolean }>({ hint: null, alternative: false });
   const [dishResultsLoading, setDishResultsLoading] = useState(false);
   const [dishConflict, setDishConflict] = useState<{ item: CartItem; hotel: string } | null>(null);
   // Smart Food Search: sort + filters (default sort = Price Low-High per spec; "relevance"
@@ -1029,9 +1030,10 @@ export default function HomePage() {
       },
       40,
     )
-      .then(({ items }) => {
+      .then(({ items, hint, alternative }) => {
         if (cancelled) return;
         setDishResults(items);
+        setDishHint({ hint, alternative });
         // Log once per settled query (not every keystroke) so Trending Searches stays meaningful.
         if (loggedQueryRef.current !== query) {
           loggedQueryRef.current = query;
@@ -1740,7 +1742,7 @@ export default function HomePage() {
             <section className="dish-results">
               <div className="row between dish-results-head">
                 <h3 className="section-title">
-                  {dishResultsLoading ? 'Finding dishes…' : dishResults.length > 0 ? `Dishes matching "${search.trim()}"` : ''}
+                  {dishResultsLoading ? 'Finding dishes…' : dishResults.length > 0 ? (dishHint.alternative ? `No exact match for "${search.trim()}". You may like these` : `Dishes matching "${search.trim()}"${dishHint.hint ? ` (showing “${dishHint.hint}”)` : ''}`) : ''}
                 </h3>
                 {(dishResults.length > 0 || foodVeg !== 'all' || foodBudgetOnly || foodRatingOnly || foodOffersOnly) && (
                   <button

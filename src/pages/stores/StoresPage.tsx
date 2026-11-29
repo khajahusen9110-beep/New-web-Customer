@@ -204,7 +204,9 @@ export default function StoresPage() {
               {SORTS.map((s) => <button key={s.key} className={sort === s.key ? 'active' : ''} onClick={() => setSort(s.key)}>{s.label}</button>)}
             </div>
             {searching && !hits && <ListSkeleton count={4} height={72} />}
-            {hits && hits.length === 0 && <EmptyState icon={<Search size={36} />} title="Nothing found" text={`No open shop near you has “${q}” right now.`} />}
+            {hits && hits.length === 0 && <EmptyState icon={<Search size={36} />} title="Nothing found" text={`No shop near you has “${q}” right now.`} />}
+            {hits && hits.length > 0 && hits[0].hint && !hits[0].is_alternative && <p className="muted small" data-testid="search-hint">Showing results for “{hits[0].hint}”</p>}
+            {hits && hits.length > 0 && hits[0].is_alternative && <p className="muted small" data-testid="search-alternatives">No exact match for “{q}”. You may like these{hits[0].hint ? ` (we understood “${hits[0].hint}”)` : ''}:</p>}
             {hits && hits.map((h) => <StoreProductRow key={`${h.store_id}:${h.product_id}`} hit={h} busy={addingId === h.product_id} onAdd={() => void addFromSearch(h)} />)}
           </>
         ) : (

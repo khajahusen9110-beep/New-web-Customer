@@ -60,6 +60,12 @@ export interface StoreProductHit {
   category_id: string;
   distance_km: number | null;
   total_count: number;
+  /** smart search: the shop is open right now (a closed shop's items are shown but cannot be added) */
+  is_open?: boolean;
+  /** smart search: no exact match, these are similar items */
+  is_alternative?: boolean;
+  /** smart search: what the typed word was understood as (translation or spelling fix) */
+  hint?: string | null;
 }
 export type StoreSort = 'cheapest' | 'nearest' | 'relevance';
 
@@ -155,7 +161,7 @@ export async function searchStoreProducts(
   sort: StoreSort,
   categoryId?: string | null,
 ): Promise<StoreProductHit[]> {
-  const { data, error } = await supabase.rpc('stores_search', {
+  const args = {
     p_city_id: cityId,
     p_lat: loc?.lat ?? null,
     p_lng: loc?.lng ?? null,
@@ -164,7 +170,11 @@ export async function searchStoreProducts(
     p_sort: sort,
     p_limit: 40,
     p_offset: 0,
-  });
+  };
+  // smart search (typos, Kannada <-> English, similar items); the old search stays as the fallback
+  let res = await supabase.rpc('stores_search_v2', args);
+  if (res.error) res = await supabase.rpc('stores_search', args);
+  const { data, error } = res;
   if (error) throw new Error(error.message || 'Search failed');
   return ((data ?? []) as StoreProductHit[]).map((r) => ({
     ...r,
