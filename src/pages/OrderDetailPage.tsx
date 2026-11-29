@@ -44,6 +44,7 @@ import { ScratchCard } from '../components/ScratchCard';
 import type { CustomerAddress, DeliveryAssignment, DeliveryPartner, Order, OrderItem, OrderStatusHistory } from '../lib/types';
 import { capitalize, errorMessage, rupees, shortDateTime } from '../lib/utils';
 import { useSession } from '../store/session';
+import { MASKED_CALL_NUMBER, MASKED_CALL_HINT_EN, MASKED_CALL_HINT_KN, MASKED_CALL_CLOSED_EN, MASKED_CALL_CLOSED_KN, isOrderCallable } from '../lib/maskedCall';
 
 const ACTIVE = ['pending', 'confirmed', 'preparing', 'ready', 'out_for_delivery'];
 const POLL_MS = 18_000;
@@ -515,12 +516,17 @@ export default function OrderDetailPage() {
                         </span>
                       </span>
                     </span>
-                    {partner.phone && (
-                      <a className="btn btn-primary btn-sm" href={`tel:${partner.phone}`}>
+                    {isOrderCallable(order.status) && (
+                      <a className="btn btn-primary btn-sm" href={`tel:${MASKED_CALL_NUMBER}`}>
                         <Phone size={16} /> Call
                       </a>
                     )}
                   </div>
+                  <p className="muted small" style={{ margin: '4px 0 0' }} data-testid="masked-call-hint">
+                    {isOrderCallable(order.status)
+                      ? `${MASKED_CALL_HINT_KN} ${MASKED_CALL_HINT_EN}`
+                      : `${MASKED_CALL_CLOSED_KN} ${MASKED_CALL_CLOSED_EN}`}
+                  </p>
                   {riderPos ? (
                     <div className="stack-sm">
                       <div className="row between">
