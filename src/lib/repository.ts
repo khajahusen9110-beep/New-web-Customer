@@ -2217,7 +2217,7 @@ export async function placeOrder(p: {
       p_coupon_code: p.couponCode?.trim().toUpperCase() || null, p_use_wallet: p.useWallet === true,
     });
     if (error) throw new Error(errorMessage(error, 'Failed to place order'));
-    const j = data as { eta_minutes?: number; total?: number; orders?: { id: string; order_number: string }[] };
+    const j = data as { eta_minutes?: number; total?: number; pay_now?: number; orders?: { id: string; order_number: string; advance_state?: string | null }[] };
     const list = j.orders ?? [];
     const cooking = p.cookingInstructions?.trim() || null;
     const delivery = p.deliveryInstructions?.trim() || null;
@@ -2229,7 +2229,9 @@ export async function placeOrder(p: {
     try { await clearCartDirectly(p.isHotel); } catch { /* the orders are placed */ }
     invalidateCache('myWallet');
     multiOrderEta.minutes = j.eta_minutes ?? null;
-    return { ...(parseOrderFromRpc(list[0]?.id ?? '') ?? {}), order_number: list[0]?.order_number ?? '', total_amount: Number(j.total ?? 0), status: 'pending', payment_method: 'cash' } as Order;
+    // With an advance the first order is the one paid online (for the advance only); the other orders wait for it
+    const awaiting = list[0]?.advance_state === 'awaiting';
+    return { ...(parseOrderFromRpc(list[0]?.id ?? '') ?? {}), order_number: list[0]?.order_number ?? '', total_amount: awaiting ? Number(j.pay_now ?? 0) : Number(j.total ?? 0), status: 'pending', payment_method: awaiting ? 'upi' : 'cash', advance_state: awaiting ? 'awaiting' : null, advance_total: Number(j.total ?? 0) } as Order;
   }
   // The checkout RPC validates the coupon, applies the discount to the order total and
   // records the usage itself, so the customer is charged exactly what checkout showed.

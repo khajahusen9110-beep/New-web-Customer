@@ -381,7 +381,7 @@ export default function CheckoutPage() {
 
   // Removing unavailable items is always possible; placing the order needs everything below.
   const removeMode = unavailable.length > 0 && !hotelClosed;
-  const disabled = (multiShop && advanceDue > 0) || (removeMode
+  const disabled = (removeMode
     ? placing || !allChecked
     : placing ||
     loadingDelivery ||
@@ -880,7 +880,6 @@ export default function CheckoutPage() {
                 <p className="small" style={{ margin: '4px 0 0' }}>
                   ನಿಮ್ಮ ಹಣ ಸಂಪೂರ್ಣ ಸುರಕ್ಷಿತ. ತಪ್ಪುದಾರಿಗೆಳೆಯುವ (ನಕಲಿ) ಆರ್ಡರ್‌ಗಳಿಂದ ನಮ್ಮ ಹಣ ಮತ್ತು ಅಂಗಡಿಯವರ ಶ್ರಮ ಉಳಿಸಲು ನಾವು ಮುಂಗಡ ತೆಗೆದುಕೊಳ್ಳುತ್ತಿದ್ದೇವೆ. ಈ ಹಣ ನಿಮ್ಮ ಬಿಲ್‌ನಲ್ಲೇ ಸೇರುತ್ತದೆ. ಅಂಗಡಿ ಆರ್ಡರ್ ಒಪ್ಪದಿದ್ದರೆ ಅಥವಾ ವಸ್ತು ಇಲ್ಲದಿದ್ದರೆ ನಿಮ್ಮ ಮುಂಗಡ ಹಣ ವಾಲೆಟ್‌ಗೆ ಹಿಂತಿರುಗುತ್ತದೆ.
                 </p>
-                {multiShop && <p className="text-danger small" style={{ margin: '6px 0 0' }}>ಹಲವು ಅಂಗಡಿಗಳ ಆರ್ಡರ್‌ಗೆ ಮುಂಗಡ ಪಾವತಿ ಸದ್ಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ಒಂದೇ ಅಂಗಡಿಯಿಂದ ಆರ್ಡರ್ ಮಾಡಿ.</p>}
               </div>
             )}
             {!codAllowed && (
