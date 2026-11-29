@@ -149,7 +149,7 @@ code { background: var(--surface-variant); padding: 1px 5px; border-radius: 4px;
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .chip-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 20px; border: 1px solid var(--outline); background: var(--surface-variant); font-size: 13px; }
-.chip-active { background: var(--primary); border-color: var(--primary); color: white; font-weight: 700; }
+.chip.chip-active, .chip.chip-on { background: var(--primary); border-color: var(--primary); color: white; font-weight: 700; }
 .radio-card { display: flex; gap: 10px; align-items: center; padding: 12px; border: 1px solid var(--outline-soft); border-radius: 12px; cursor: pointer; background: var(--surface); }
 .radio-card input { accent-color: var(--primary); width: 18px; height: 18px; flex-shrink: 0; margin: 0; }
 .radio-card.selected { border: 2px solid var(--primary); background: color-mix(in srgb, var(--primary-container) 40%, white); padding: 11px; }
