@@ -1,6 +1,7 @@
 // Port of SndmartRepository.kt: the single data layer talking to Supabase.
 import { isStoreVendor } from './storeVendor';
 import { supabase } from './supabase';
+import { learnSearchWord } from './searchAi';
 import { useSession } from '../store/session';
 import { clearCartDirectly, useCart, type AddToCartResult } from '../store/cart';
 import type {
@@ -1510,6 +1511,12 @@ export async function smartSearchFoodItems(
   // smart search (typos, Kannada <-> English, similar dishes); the old search stays as the fallback
   let res = await supabase.rpc('search_food_items_v2', args);
   if (res.error) res = await supabase.rpc('search_food_items', args);
+  // nothing understood (empty, or only look-alike dishes with no translation): let the AI learn the word, then search again once
+  const firstRows = (res.data ?? []) as { is_alternative?: boolean; hint?: string | null }[];
+  if (!res.error && query.trim().length >= 3 && (firstRows.length === 0 || (firstRows[0].is_alternative && !firstRows[0].hint)) && (await learnSearchWord(query))) {
+    const again = await supabase.rpc('search_food_items_v2', args);
+    if (!again.error) res = again;
+  }
   const { data, error } = res;
   if (error) {
     console.warn('Food search notice:', error.message);

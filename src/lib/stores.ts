@@ -3,6 +3,7 @@
 // list, the cheapest-first search). This file only calls it. When Stores is off for a city every call here answers
 // "nothing", so the app looks exactly as it did before.
 import { supabase } from './supabase';
+import { learnSearchWord } from './searchAi';
 import { getAddresses } from './repository';
 
 export interface StoreCategory {
@@ -174,6 +175,12 @@ export async function searchStoreProducts(
   // smart search (typos, Kannada <-> English, similar items); the old search stays as the fallback
   let res = await supabase.rpc('stores_search_v2', args);
   if (res.error) res = await supabase.rpc('stores_search', args);
+  // nothing understood (empty, or only look-alike items with no translation): let the AI learn the word, then search again once
+  const first = (res.data ?? []) as StoreProductHit[];
+  if (!res.error && query.trim().length >= 3 && (first.length === 0 || (first[0].is_alternative && !first[0].hint)) && (await learnSearchWord(query))) {
+    const again = await supabase.rpc('stores_search_v2', args);
+    if (!again.error) res = again;
+  }
   const { data, error } = res;
   if (error) throw new Error(error.message || 'Search failed');
   return ((data ?? []) as StoreProductHit[]).map((r) => ({
