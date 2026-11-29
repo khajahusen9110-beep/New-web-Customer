@@ -117,6 +117,7 @@ export default function StorePage() {
         )}
 
         {shown.length === 0 && <EmptyState icon={<StoreIcon size={36} />} title="No products yet" text="This shop has not added products here." />}
+        <div className="store-product-grid">
         {shown.map((p) => (
           <div key={p.id} className={`store-product-row static${p.is_available ? '' : ' out'}`}>
             <span className="store-product-img">{p.image_url ? <img src={p.image_url} alt="" loading="lazy" /> : <StoreIcon size={22} />}</span>
@@ -151,6 +152,7 @@ export default function StorePage() {
             </span>
           </div>
         ))}
+        </div>
         {thisItems.length > 0 && <div style={{ height: 84 }} />}
       </div>
 

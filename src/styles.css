@@ -1411,3 +1411,13 @@ h3, .section-title { letter-spacing: -0.015em; }
 
 .sc3-logo { width: 40px; height: 40px; border-radius: 12px; object-fit: cover; margin-right: 10px; background: var(--primary-container); flex: none; }
 .sc3-logo.big { width: 52px; height: 52px; border-radius: 14px; }
+
+/* Shop products: 2 equal square cards per row, like the old grocery grid */
+.store-product-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 640px) { .store-product-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); } }
+.store-product-grid .store-product-row { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 8px 10px; border-radius: 16px; }
+.store-product-grid .store-product-img { width: 100%; height: auto; aspect-ratio: 1 / 1; border-radius: 12px; }
+.store-product-grid .store-product-row .grow { flex: none; min-width: 0; }
+.store-product-grid .store-product-row .grow strong { font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.store-product-grid .store-product-price { margin-top: auto; align-items: flex-start; text-align: left; gap: 4px; }
+.store-product-grid .store-product-price .store-add-btn, .store-product-grid .store-product-price .stepper { align-self: stretch; justify-content: center; width: 100%; }
