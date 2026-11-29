@@ -1956,8 +1956,8 @@ export async function resolveDeliveryDistanceKm(
   if (!address || address.lat == null || address.lng == null) return 1;
   let lat = Number(address.lat);
   let lng = Number(address.lng);
-  // The real position (accurate to 100 m and within 2 km of the chosen address) is a better start than a hand-placed pin; the server does the same.
-  if (live && live.accuracy <= 100 && haversineKm(lat, lng, live.lat, live.lng) <= 2) { lat = live.lat; lng = live.lng; }
+  // The phone's real position (accurate to 100 m) is where the order is delivered, not the hand-placed pin; the server does the same.
+  if (live && live.accuracy <= 100) { lat = live.lat; lng = live.lng; }
   const pickup = await getPickupPoint(isHotel ? vendorId : null, cityId);
   if (pickup) {
     const d = haversineKm(lat, lng, pickup.lat, pickup.lng);
