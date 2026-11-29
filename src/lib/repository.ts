@@ -2128,6 +2128,15 @@ function parseOrderFromRpc(data: unknown): Order | null {
 export const multiOrderEta: { minutes: number | null } = { minutes: null };
 
 /** The city's delivery-time rule: minutes = base + per shop x shops, and the most shops in one cart. */
+/** The advance a Cash on Delivery order of this total needs: what to pay now and the rest in cash. Zero advance when none or on any problem. */
+export async function getCodAdvanceQuote(cityId: string, total: number): Promise<{ advance: number; rest: number }> {
+  try {
+    const { data } = await supabase.rpc('get_cod_advance_quote', { p_city_id: cityId, p_total: total });
+    const d = (data ?? {}) as { required?: boolean; advance?: number; pay_on_delivery?: number };
+    return d.required ? { advance: Number(d.advance ?? 0), rest: Number(d.pay_on_delivery ?? 0) } : { advance: 0, rest: total };
+  } catch { return { advance: 0, rest: total }; }
+}
+
 export async function getDeliveryEtaConfig(cityId: string): Promise<{ base: number; perShop: number; max: number }> {
   try {
     const { data } = await supabase.rpc('get_delivery_eta_config', { p_city_id: cityId });

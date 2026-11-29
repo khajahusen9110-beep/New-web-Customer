@@ -15,6 +15,7 @@ import {
   getCityDeliverySettings,
   getDeliverySlots,
   getDeliveryEtaConfig,
+  getCodAdvanceQuote,
   getExpressDeliverySettings,
   getMyCodAllowed,
   multiOrderEta,
@@ -361,6 +362,15 @@ export default function CheckoutPage() {
   const walletApplied = showWallet && useWallet ? Math.min(wallet.usable, payableBeforeWallet) : 0;
   // Estimate only: after placing, the server's order.total_amount is what is charged.
   const total = deliveryFee != null ? Math.max(payableBeforeWallet - walletApplied, 0) : null;
+  // Cash on Delivery needs an advance for some orders (first order, big orders): what to pay now and the rest in cash.
+  const [codAdvance, setCodAdvance] = useState({ advance: 0, rest: 0 });
+  useEffect(() => {
+    if (payment !== 'cod' || total == null || total <= 1 || !cityId) { setCodAdvance({ advance: 0, rest: 0 }); return; }
+    let active = true;
+    const t = window.setTimeout(() => { void getCodAdvanceQuote(cityId, total).then((q) => active && setCodAdvance(q)); }, 300);
+    return () => { active = false; window.clearTimeout(t); };
+  }, [payment, total, cityId]);
+  const advanceDue = payment === 'cod' ? codAdvance.advance : 0;
 
   // Refresh the coupon/wallet preview when the cart, coupon or bill changes (debounced 400 ms).
   useEffect(() => {
@@ -371,7 +381,7 @@ export default function CheckoutPage() {
 
   // Removing unavailable items is always possible; placing the order needs everything below.
   const removeMode = unavailable.length > 0 && !hotelClosed;
-  const disabled = removeMode
+  const disabled = (multiShop && advanceDue > 0) || (removeMode
     ? placing || !allChecked
     : placing ||
     loadingDelivery ||
@@ -383,7 +393,7 @@ export default function CheckoutPage() {
     expressMinNotMet ||
     !addressId ||
     !cityId ||
-    subtotal <= 0;
+    subtotal <= 0);
 
   const bottomNotice = useMemo(() => {
     if (placementError) return placementError;
@@ -497,14 +507,15 @@ export default function CheckoutPage() {
       });
       // The server's total is the truth; if it differs from the estimate, show it before paying.
       const serverTotal = Number(order.total_amount ?? 0);
-      const differs = total != null && serverTotal > 0 && Math.abs(serverTotal - total) > 1;
+      const advanceHeld = order.advance_state === 'awaiting';
+      const differs = !advanceHeld && total != null && serverTotal > 0 && Math.abs(serverTotal - total) > 1;
       if (differs) void runPreview(previewCoupon ? appliedCode : null, payableBeforeWallet, true);
       if (payment === 'upi' && differs) {
         setConfirmPay(order);
         return;
       }
       if (differs) toast(`Order placed. Amount to pay: ${rupees(serverTotal, 2)}`);
-      if (payment === 'upi') {
+      if (payment === 'upi' || advanceHeld) {
         try {
           await runUpiPayment(order.id, order.order_number || order.id);
         } catch (e) {
@@ -863,6 +874,15 @@ export default function CheckoutPage() {
                 </label>
               ))}
             </div>
+            {advanceDue > 0 && (
+              <div className="card pad" style={{ background: '#e8f5e9', marginTop: 10 }} data-testid="cod-advance-note">
+                <strong style={{ color: '#00796b' }}>ಮುಂಗಡ ಪಾವತಿ {rupees(advanceDue)} (ಉಳಿದ {rupees(codAdvance.rest)} ಡೆಲಿವರಿ ಸಮಯದಲ್ಲಿ ಕ್ಯಾಶ್)</strong>
+                <p className="small" style={{ margin: '4px 0 0' }}>
+                  ನಿಮ್ಮ ಹಣ ಸಂಪೂರ್ಣ ಸುರಕ್ಷಿತ. ತಪ್ಪುದಾರಿಗೆಳೆಯುವ (ನಕಲಿ) ಆರ್ಡರ್‌ಗಳಿಂದ ನಮ್ಮ ಹಣ ಮತ್ತು ಅಂಗಡಿಯವರ ಶ್ರಮ ಉಳಿಸಲು ನಾವು ಮುಂಗಡ ತೆಗೆದುಕೊಳ್ಳುತ್ತಿದ್ದೇವೆ. ಈ ಹಣ ನಿಮ್ಮ ಬಿಲ್‌ನಲ್ಲೇ ಸೇರುತ್ತದೆ. ಅಂಗಡಿ ಆರ್ಡರ್ ಒಪ್ಪದಿದ್ದರೆ ಅಥವಾ ವಸ್ತು ಇಲ್ಲದಿದ್ದರೆ ನಿಮ್ಮ ಮುಂಗಡ ಹಣ ವಾಲೆಟ್‌ಗೆ ಹಿಂತಿರುಗುತ್ತದೆ.
+                </p>
+                {multiShop && <p className="text-danger small" style={{ margin: '6px 0 0' }}>ಹಲವು ಅಂಗಡಿಗಳ ಆರ್ಡರ್‌ಗೆ ಮುಂಗಡ ಪಾವತಿ ಸದ್ಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ಒಂದೇ ಅಂಗಡಿಯಿಂದ ಆರ್ಡರ್ ಮಾಡಿ.</p>}
+              </div>
+            )}
             {!codAllowed && (
               <p className="text-danger small" style={{ marginTop: 8 }}>
                 ಕ್ಯಾಶ್ ಆನ್ ಡೆಲಿವರಿ ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಸದ್ಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ (ಹಿಂದಿನ ರದ್ದಾದ ಆರ್ಡರ್‌ಗಳ ಕಾರಣದಿಂದ). ದಯವಿಟ್ಟು UPI ಮೂಲಕ ಪಾವತಿಸಿ.
@@ -970,7 +990,9 @@ export default function CheckoutPage() {
               ) : unavailable.length ? (
                 'Remove unavailable items & continue'
               ) : (
-                `${payment === 'upi' ? 'Pay via UPI' : 'Confirm & Place Order'}${total != null ? ` • ${rupees(total)}` : ''}`
+                advanceDue > 0
+                  ? `Pay ${rupees(advanceDue)} advance & place order`
+                  : `${payment === 'upi' ? 'Pay via UPI' : 'Confirm & Place Order'}${total != null ? ` • ${rupees(total)}` : ''}`
               )}
             </button>
           </div>

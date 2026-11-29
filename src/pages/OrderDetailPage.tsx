@@ -623,7 +623,20 @@ export default function OrderDetailPage() {
               <BillRow label="Wallet used" value={`−${rupees(order.wallet_used_amount, 2)}`} accent />
             )}
             <hr />
-            <BillRow label="Total Paid / Due" value={rupees(order.total_amount, 2)} bold accent />
+            {order.advance_state === 'awaiting' ? (
+              <>
+                <BillRow label="Order total" value={rupees(order.advance_total ?? order.total_amount, 2)} />
+                <BillRow label="Advance to pay now" value={rupees(order.total_amount, 2)} bold accent />
+              </>
+            ) : order.advance_state === 'paid' || order.advance_state === 'forfeited' ? (
+              <>
+                <BillRow label="Order total" value={rupees(order.total_amount, 2)} bold />
+                <BillRow label="Advance paid online" value={rupees(order.advance_amount ?? 0, 2)} />
+                <BillRow label="Pay in cash on delivery" value={rupees(order.cod_amount ?? 0, 2)} bold accent />
+              </>
+            ) : (
+              <BillRow label="Total Paid / Due" value={rupees(order.total_amount, 2)} bold accent />
+            )}
             <CashbackNote order={order} />
             {!awaitingPayment &&
               order.payment_method.toLowerCase() === 'upi' &&
