@@ -1,4 +1,5 @@
 import { attachOrderLocation, recordCheckoutLocation, startOrderLocation, type LiveFix } from '../lib/orderLocation';
+import { getPermissionState } from '../lib/geo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { WhatsAppOffersCheck } from '../components/WhatsAppOffersCheck';
 import { fetchOffersChoice, saveOffersChoice } from '../lib/offersChoice';
@@ -107,11 +108,22 @@ export default function CheckoutPage() {
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
   // The phone's position is searched when checkout opens; the server keeps it for the fee and the fee is worked out again from it
   const [liveFix, setLiveFix] = useState<LiveFix | null>(null);
+  // The phone's exact position is REQUIRED to place an order: the browser is asked for it as soon as checkout opens, and the order
+  // button stays off until a position is found. "Try again" asks again.
+  const [locSearching, setLocSearching] = useState(true);
+  const [locDenied, setLocDenied] = useState(false);
+  const [locTick, setLocTick] = useState(0);
   useEffect(() => {
     let on = true;
-    void startOrderLocation().then((f) => { if (on && f) { void recordCheckoutLocation(f); setLiveFix(f); } });
+    setLocSearching(true);
+    void startOrderLocation().then(async (f) => {
+      if (!on) return;
+      if (f) { void recordCheckoutLocation(f); setLiveFix(f); }
+      else setLocDenied((await getPermissionState()) === 'denied');
+      if (on) setLocSearching(false);
+    });
     return () => { on = false; };
-  }, []);
+  }, [locTick]);
 
   const [couponInput, setCouponInput] = useState('');
   // Code the customer applied; the server preview says whether it is valid and what it gives.
@@ -398,7 +410,8 @@ export default function CheckoutPage() {
     expressMinNotMet ||
     !addressId ||
     !cityId ||
-    subtotal <= 0);
+    subtotal <= 0 ||
+    !liveFix);
 
   const bottomNotice = useMemo(() => {
     if (placementError) return placementError;
@@ -485,6 +498,7 @@ export default function CheckoutPage() {
       // placeOrder checks maintenance mode itself right before checkout (no separate request here).
       // Only lines checked as available right now are sent.
       // the customer's exact position, searched while the order is created (never delays it)
+      if (!liveFix) { setLocTick((t) => t + 1); toast("Your phone's location is needed to place the order"); setPlacing(false); return; }
       const liveSearch = startOrderLocation();
       // wait a moment for the newest position so the server measures the delivery distance from where the customer is now
       const fresh = await Promise.race([liveSearch, new Promise<null>((r) => window.setTimeout(() => r(null), 3000))]);
@@ -859,6 +873,20 @@ export default function CheckoutPage() {
 
           {/* Payment */}
           <section className="card pad">
+            {!liveFix && (
+              <div className="card pad" style={{ background: '#ede9fe', marginBottom: 10 }} data-testid="location-required">
+                <strong>📍 {locSearching ? 'Finding your exact location...' : 'Your location is needed to place the order'}</strong>
+                <p className="small" style={{ margin: '4px 0 0' }}>
+                  {locSearching
+                    ? 'Please allow location if your browser asks. The delivery partner comes to where you are.'
+                    : locDenied
+                    ? 'Location is blocked for this site. Tap the lock icon next to the web address, set Location to Allow, then press Try again.'
+                    : 'The delivery partner comes to where you are, and the delivery distance is measured from it. Switch on location and press Try again.'}
+                </p>
+                <p className="small" style={{ margin: '4px 0 0' }}>ಆರ್ಡರ್ ಮಾಡಲು ನಿಮ್ಮ ಲೊಕೇಶನ್ ಬೇಕು. ದಯವಿಟ್ಟು Allow ಒತ್ತಿ.</p>
+                {!locSearching && <button type="button" className="btn btn-primary" style={{ marginTop: 8 }} onClick={() => setLocTick((t) => t + 1)}>Try again</button>}
+              </div>
+            )}
             {liveFix && (() => {
               const awayKm = selectedAddress?.lat != null && selectedAddress?.lng != null ? haversineKm(Number(selectedAddress.lat), Number(selectedAddress.lng), liveFix.lat, liveFix.lng) : 0;
               const far = awayKm > 0.3;
@@ -1022,6 +1050,8 @@ export default function CheckoutPage() {
                 'Closed right now'
               ) : unavailable.length ? (
                 'Remove unavailable items & continue'
+              ) : !liveFix ? (
+                locSearching ? 'Getting your location...' : 'Allow location to place order'
               ) : (
                 advanceDue > 0
                   ? `Pay ${rupees(advanceDue)} advance & place order`
