@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, Box, Clock, MapPin, Phone, Sparkles, Star, Store as StoreIcon, Tag, Bike } from 'lucide-react';
+import { BadgeCheck, Box, Clock, MapPin, Sparkles, Star, Store as StoreIcon, Tag, Bike } from 'lucide-react';
 import { getCheckoutFees } from '../../lib/fees';
 import { useSession } from '../../store/session';
 import { getStoreRatingSummary, MIN_REVIEWS_FOR_STARS, type StoreMenu, type StoreRatingSummary } from '../../lib/stores';
@@ -59,7 +59,7 @@ export function StoreCatTiles({ menu, cat, onSelect }: { menu: StoreMenu; cat: s
   );
 }
 
-export function StoreCallPill({ phone }: { phone?: string | null }) {
-  if (!phone) return null;
-  return <a className="store-call" href={`tel:${phone}`} data-testid="store-call"><Phone size={18} /> Call</a>;
+// The shop page has no Call button any more: customers do not call shops and the shop's number is not shown.
+export function StoreCallPill(_props: { phone?: string | null }) {
+  return null;
 }

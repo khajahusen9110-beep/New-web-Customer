@@ -7,7 +7,6 @@ import {
   Clock,
   Copy,
   Crown,
-  Flame,
   MapPin,
   Percent,
   SlidersHorizontal,
@@ -15,7 +14,6 @@ import {
   Star,
   Store,
   Tag,
-  TrendingUp,
   Truck,
   X,
 } from 'lucide-react';
@@ -53,7 +51,6 @@ import {
   searchHotelVendorIds,
   smartSearchFoodItems,
   logFoodSearch,
-  getTrendingFoodSearches,
   type FoodSearchSort,
   type FoodVegFilter,
   type DishCategory,
@@ -764,7 +761,6 @@ export default function HomePage() {
   const [foodOffersOnly, setFoodOffersOnly] = useState(false);
   const [showFoodFilters, setShowFoodFilters] = useState(false);
   const [menuOpen, openMenu, closeMenu] = useOpen();
-  const [trendingSearches, setTrendingSearches] = useState<string[]>([]);
   const loggedQueryRef = useRef<string>('');
 
   const [search, setSearch] = useState('');
@@ -1061,11 +1057,6 @@ export default function HomePage() {
       // storage blocked: nothing saved to clear
     }
   }, []);
-
-  useEffect(() => {
-    if (!cityId) return;
-    getTrendingFoodSearches(cityId).then(setTrendingSearches).catch(() => setTrendingSearches([]));
-  }, [cityId]);
 
   const addDishToCart = useCallback(
     (p: ResolvedProduct, delta: number) => {
@@ -1463,24 +1454,7 @@ export default function HomePage() {
         filterActive={isHotels && showFoodFilters}
       />
 
-      {isHotels && !search && trendingSearches.length > 0 && (
-        <div className="search-suggest-row">
-          {trendingSearches.length > 0 && (
-            <div className="search-suggest-group">
-              <span className="search-suggest-label">
-                <TrendingUp size={12} /> Trending
-              </span>
-              <div className="search-suggest-pills">
-                {trendingSearches.slice(0, 6).map((q) => (
-                  <button key={`trend-${q}`} className="search-pill search-pill-trending" onClick={() => setSearch(q)}>
-                    <Flame size={11} /> {q}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      {/* The Trending search chips are not shown in the Food tab any more. */}
 
       {pendingScratchCards.length > 0 && (
         <button
