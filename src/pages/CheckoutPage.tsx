@@ -36,6 +36,7 @@ import {
   isItemAvailabilityError,
   expressCharge,
   expressEstimatedMinutes,
+  haversineKm,
   rupees,
   shortTime,
   slotAmountNeededForFree,
@@ -481,6 +482,9 @@ export default function CheckoutPage() {
       // Only lines checked as available right now are sent.
       // the customer's exact position, searched while the order is created (never delays it)
       const liveSearch = startOrderLocation();
+      // wait a moment for the newest position so the server measures the delivery distance from where the customer is now
+      const fresh = await Promise.race([liveSearch, new Promise<null>((r) => window.setTimeout(() => r(null), 3000))]);
+      if (fresh) await recordCheckoutLocation(fresh);
       const order = await placeOrder({
         userId,
         isHotel,
@@ -851,6 +855,17 @@ export default function CheckoutPage() {
 
           {/* Payment */}
           <section className="card pad">
+            {liveFix && (() => {
+              const awayKm = selectedAddress?.lat != null && selectedAddress?.lng != null ? haversineKm(Number(selectedAddress.lat), Number(selectedAddress.lng), liveFix.lat, liveFix.lng) : 0;
+              const far = awayKm > 0.3;
+              return (
+                <div className="card pad" style={{ background: far ? '#fff3e0' : '#e8f5e9', marginBottom: 10 }} data-testid="live-location-note">
+                  <strong>📍 ಡೆಲಿವರಿ ದೂರ ಮತ್ತು ಶುಲ್ಕ ನಿಮ್ಮ ಫೋನ್‌ನ ಈಗಿನ ಸ್ಥಳದಿಂದ ಲೆಕ್ಕ ಹಾಕಲಾಗುತ್ತದೆ.</strong>
+                  <p className="small" style={{ margin: '4px 0 0' }}>Delivery distance and fee are measured from your phone's current location, and the rider is sent there.</p>
+                  {far && <p className="small" style={{ margin: '4px 0 0', color: '#b45309', fontWeight: 600 }}>You are {awayKm >= 1 ? `${awayKm.toFixed(1)} km` : `${Math.round(awayKm * 1000)} m`} away from the saved address. The order will come to where you are now.</p>}
+                </div>
+              );
+            })()}
             <h3>Payment Method</h3>
             {multiShop && (
               <div className="card pad" style={{ background: '#ede9fe', marginBottom: 10 }}>

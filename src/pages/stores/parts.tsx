@@ -51,11 +51,12 @@ export function StoreProductRow({ hit, onAdd, busy }: { hit: StoreProductHit; on
         <strong className="block">{hit.name}</strong>
         <span className="muted small block">{hit.unit ?? ''}{hit.unit && hit.unit_price != null ? ' · ' : ''}{hit.unit_price != null ? `${rupee(hit.unit_price)}/${hit.unit_label}` : ''}</span>
         <span className="muted small block">{hit.store_name}{hit.distance_km != null ? ` · ${kmLabel(hit.distance_km)}` : ''}</span>
+        {hit.is_open === false && <span className="closed-badge">Closed now</span>}
       </span>
       <span className="store-product-price">
         {rupee(hit.price)}
         {hit.mrp != null && hit.mrp > hit.price && <s className="muted small block">{rupee(hit.mrp)}</s>}
-        {onAdd && (
+        {onAdd && hit.is_open !== false && (
           <span role="button" tabIndex={0} className="store-add-btn" aria-label={`Add ${hit.name}`}
             onClick={(e) => { e.stopPropagation(); if (!busy) onAdd(); }}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); if (!busy) onAdd(); } }}>

@@ -3,6 +3,7 @@
 // list, the cheapest-first search). This file only calls it. When Stores is off for a city every call here answers
 // "nothing", so the app looks exactly as it did before.
 import { supabase } from './supabase';
+import { learnSearchWord } from './searchAi';
 import { getAddresses } from './repository';
 
 export interface StoreCategory {
@@ -60,6 +61,12 @@ export interface StoreProductHit {
   category_id: string;
   distance_km: number | null;
   total_count: number;
+  /** smart search: the shop is open right now (a closed shop's items are shown but cannot be added) */
+  is_open?: boolean;
+  /** smart search: no exact match, these are similar items */
+  is_alternative?: boolean;
+  /** smart search: what the typed word was understood as (translation or spelling fix) */
+  hint?: string | null;
 }
 export type StoreSort = 'cheapest' | 'nearest' | 'relevance';
 
@@ -155,7 +162,7 @@ export async function searchStoreProducts(
   sort: StoreSort,
   categoryId?: string | null,
 ): Promise<StoreProductHit[]> {
-  const { data, error } = await supabase.rpc('stores_search', {
+  const args = {
     p_city_id: cityId,
     p_lat: loc?.lat ?? null,
     p_lng: loc?.lng ?? null,
@@ -164,7 +171,17 @@ export async function searchStoreProducts(
     p_sort: sort,
     p_limit: 40,
     p_offset: 0,
-  });
+  };
+  // smart search (typos, Kannada <-> English, similar items); the old search stays as the fallback
+  let res = await supabase.rpc('stores_search_v2', args);
+  if (res.error) res = await supabase.rpc('stores_search', args);
+  // nothing understood (empty, or only look-alike items with no translation): let the AI learn the word, then search again once
+  const first = (res.data ?? []) as StoreProductHit[];
+  if (!res.error && query.trim().length >= 3 && (first.length === 0 || (first[0].is_alternative && !first[0].hint)) && (await learnSearchWord(query))) {
+    const again = await supabase.rpc('stores_search_v2', args);
+    if (!again.error) res = again;
+  }
+  const { data, error } = res;
   if (error) throw new Error(error.message || 'Search failed');
   return ((data ?? []) as StoreProductHit[]).map((r) => ({
     ...r,
