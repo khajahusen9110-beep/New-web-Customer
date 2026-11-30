@@ -47,7 +47,8 @@ export default function StoresPage() {
   const [menuOpen, openMenu, closeMenu] = useOpen();
   const [allCats, setAllCats] = useState(false);
   const [banners, setBanners] = useState<PromoBanner[]>([]);
-  useEffect(() => { if (cityId) void getPromoBanners(cityId, 'grocery').then(setBanners).catch(() => undefined); }, [cityId]);
+  // Banners made for the Stores tab; until the city adds any, the Grocery home banners show here
+  useEffect(() => { if (cityId) void getPromoBanners(cityId, 'stores').then((s) => s.length ? s : getPromoBanners(cityId, 'grocery')).then(setBanners).catch(() => undefined); }, [cityId]);
   const openBanner = (b: PromoBanner) => {
     if (!b.link_value) return;
     if (b.link_type === 'hotel') navigate(`/hotel/${b.link_value}`);
