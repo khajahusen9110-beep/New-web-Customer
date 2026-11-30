@@ -11,15 +11,15 @@ export function vibrate(pattern: number | number[]) {
 export const feedback = {
   /** Any button tap: barely-there tick. */
   tap() {
-    vibrate(8);
+    vibrate(12);
   },
   /** Item added to cart. */
   add() {
-    vibrate(14);
+    vibrate(20);
   },
   /** Item removed / quantity reduced. */
   remove() {
-    vibrate(10);
+    vibrate(14);
   },
   /** Order placed. */
   success() {
@@ -35,10 +35,22 @@ export const feedback = {
  * unless the control handles its own (data-fb="none", e.g. the cart stepper's add/remove).
  */
 export function installTapFeedback() {
+  const SEL = 'button, a, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], [role="checkbox"], [role="radio"], label, summary, select, input[type="checkbox"], input[type="radio"], [data-tap]';
+  // A card / chip made clickable with onClick (a plain div) shows a pointer cursor: count it too
+  const clickable = (t: Element | null): HTMLElement | null => {
+    const hit = t?.closest?.(SEL) as HTMLElement | null;
+    if (hit) return hit;
+    let el = t as HTMLElement | null;
+    for (let i = 0; el && i < 4; i++, el = el.parentElement) {
+      try { if (getComputedStyle(el).cursor === 'pointer') return el; } catch { /* ignore */ }
+    }
+    return null;
+  };
   document.addEventListener(
     'pointerdown',
     (e) => {
-      const el = (e.target as Element | null)?.closest?.('button, a, [role="button"], [role="tab"]') as HTMLElement | null;
+      if (e.pointerType === 'mouse') return; // phones / tablets only
+      const el = clickable(e.target as Element | null);
       if (!el || (el as HTMLButtonElement).disabled || el.closest('[data-fb="none"]')) return;
       feedback.tap();
     },

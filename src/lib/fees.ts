@@ -5,7 +5,8 @@ import { supabase } from './supabase';
 export interface FeeNudge { kind: 'free_delivery' | 'platform_fee'; add: number; saves: number; text: string }
 export interface CheckoutFees {
   rules_enabled: boolean;
-  delivery_fee: number;
+  delivery_fee: number; // includes store_fee (the total the order is charged)
+  store_fee?: number; // part of delivery_fee: the fee per shop, shown as its own line
   handling_fee: number;
   platform_fee: number;
   total_fees: number;
@@ -19,7 +20,7 @@ export async function getCheckoutFees(cityId: string | null | undefined, distanc
     const { data, error } = await supabase.rpc('get_checkout_fees_v2', { p_city_id: cityId, p_distance_km: distanceKm ?? 0, p_amount: Math.max(amount, 0), p_kind: kind, p_shops: shops, p_has_food: hasFood });
     if (error || !data) return null;
     const d = data as CheckoutFees;
-    return { ...d, delivery_fee: Number(d.delivery_fee), handling_fee: Number(d.handling_fee), platform_fee: Number(d.platform_fee), total_fees: Number(d.total_fees), nudges: (d.nudges ?? []).map((n) => ({ ...n, add: Number(n.add), saves: Number(n.saves) })) };
+    return { ...d, delivery_fee: Number(d.delivery_fee), store_fee: Number(d.store_fee ?? 0), handling_fee: Number(d.handling_fee), platform_fee: Number(d.platform_fee), total_fees: Number(d.total_fees), nudges: (d.nudges ?? []).map((n) => ({ ...n, add: Number(n.add), saves: Number(n.saves) })) };
   } catch {
     return null;
   }

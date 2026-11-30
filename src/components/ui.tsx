@@ -342,7 +342,7 @@ export function FeesBreakdownRow({ handlingFee, platformFee }: { handlingFee: nu
     <div className="fees-breakdown">
       <button type="button" className="bill-row fees-toggle" onClick={() => setOpen((v) => !v)}>
         <span className="fees-toggle-label">
-          Taxes & Charges
+          Fees & Other Charges
           <ChevronDown size={14} className={`fees-toggle-chevron${open ? ' open' : ''}`} />
         </span>
         <span>{rupees(total)}</span>
