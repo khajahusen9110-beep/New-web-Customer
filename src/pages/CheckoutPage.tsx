@@ -355,6 +355,9 @@ export default function CheckoutPage() {
 
 
   // Items - instant discount - offer + delivery + handling + platform, before the wallet.
+  // The delivery fee the server returns includes the store fee; the bill shows them as two lines
+  const storeFee = rulesOn && deliveryFee != null ? Math.min(feeInfo!.store_fee ?? 0, deliveryFee) : 0;
+  const deliveryOnly = deliveryFee != null ? Math.max(deliveryFee - storeFee, 0) : null;
   const payableBeforeWallet = Math.max(subtotal - discount - promoDiscount + (deliveryFee ?? 0) + handlingFee + platformFee, 0);
   const payableEstimateRef = useRef(payableBeforeWallet);
   payableEstimateRef.current = payableBeforeWallet;
@@ -960,6 +963,7 @@ export default function CheckoutPage() {
                 <BillRow label="Item total" value={rupees(subtotal, 2)} />
                 {promoDiscount > 0 && <BillRow label={`Offer ${Math.round(promoInfo?.percent ?? 0)}% OFF`} value={`−${rupees(promoDiscount, 2)}`} accent />}
                 {discount > 0 && <BillRow label={`Coupon discount (${previewCoupon?.code})`} value={`−${rupees(discount, 2)}`} accent />}
+                {storeFee > 0 && <BillRow label={shopCount > 1 ? `Store fee (${shopCount} stores)` : 'Store fee'} value={rupees(storeFee)} />}
                 <BillRow
                   label="Delivery Fee"
                   value={
@@ -967,10 +971,10 @@ export default function CheckoutPage() {
                       <span className="muted">Calculating...</span>
                     ) : !deliveryAvailable ? (
                       <span className="text-danger">Unavailable</span>
-                    ) : deliveryFee === 0 ? (
+                    ) : deliveryOnly === 0 ? (
                       <span className="text-primary bold">FREE</span>
-                    ) : deliveryFee != null ? (
-                      rupees(deliveryFee)
+                    ) : deliveryOnly != null ? (
+                      rupees(deliveryOnly)
                     ) : (
                       '--'
                     )
