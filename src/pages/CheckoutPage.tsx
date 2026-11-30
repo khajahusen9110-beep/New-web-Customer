@@ -980,17 +980,24 @@ export default function CheckoutPage() {
                     )
                   }
                 />
-                {rulesOn ? (
-                  <>
-                    {handlingFee > 0 && <BillRow label="Handling Fee" value={rupees(handlingFee)} />}
-                    <BillRow label="Platform Fee" value={platformFee > 0 ? rupees(platformFee) : <span className="text-primary bold">FREE</span>} />
-                  </>
-                ) : (
-                  <FeesBreakdownRow handlingFee={handlingFee} platformFee={platformFee} />
-                )}
+                {/* Handling + platform fee sit under one "Fees & Other Charges" row; tap to see each (the To Pay total includes them) */}
+                <FeesBreakdownRow handlingFee={handlingFee} platformFee={platformFee} />
                 {walletApplied > 0 && <BillRow label="Wallet" value={`−${rupees(walletApplied, 2)}`} accent />}
                 <hr />
-                <BillRow label="To Pay" value={total != null && deliveryAvailable ? rupees(total, 2) : '--'} bold accent />
+                <BillRow
+                  label="To Pay"
+                  value={total != null && deliveryAvailable ? (
+                    <>
+                      {discount + promoDiscount > 0 && <s className="muted small" style={{ marginRight: 6, fontWeight: 400 }}>{rupees(total + discount + promoDiscount, 2)}</s>}
+                      {rupees(total, 2)}
+                    </>
+                  ) : '--'}
+                  bold
+                  accent
+                />
+                {total != null && deliveryAvailable && discount + promoDiscount > 0 && (
+                  <p className="small cashback-text bold" style={{ margin: '2px 0 0' }}>🎉 {rupees(discount + promoDiscount, 2)} saved on the total!</p>
+                )}
                 {cashback > 0 && <p className="small cashback-text bold">🎁 {rupees(cashback, 2)} cashback after delivery</p>}
               </>
             )}
