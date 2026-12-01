@@ -145,6 +145,8 @@ export function clearPersistedLists() {
     const index = JSON.parse(localStorage.getItem(PERSIST_INDEX) ?? '[]') as string[];
     for (const k of index) localStorage.removeItem(PERSIST_PREFIX + k);
     localStorage.removeItem(PERSIST_INDEX);
+    // Stores lists and shop menus (lib/stores.ts) are kept under their own prefix
+    for (const k of Object.keys(localStorage)) if (k.startsWith('sndmart-swr:stores:')) localStorage.removeItem(k);
   } catch {
     /* ignore */
   }
