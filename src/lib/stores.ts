@@ -144,7 +144,60 @@ export async function getStoresConfig(cityId: string | null | undefined, force =
   }
 }
 
-export async function listStores(cityId: string, loc: Loc | null, categoryId?: string | null): Promise<StoreListItem[]> {
+// ---------- Smart loading for Stores: the last list and shop menus seen show at once, fresh data replaces them a moment later ----------
+// (stale-while-revalidate). Kept in memory and on this device for 12 hours; one request is shared by every caller asking at
+// the same time. Prices and stock are always checked again in the cart and at checkout.
+const SWR_PREFIX = 'sndmart-swr:stores:';
+const SWR_KEEP_MS = 12 * 3600e3;
+const SWR_FRESH_MS = 60_000;
+const swrMemo = new Map<string, { at: number; v: unknown }>();
+const swrInflight = new Map<string, Promise<unknown>>();
+function swrPeek<T>(key: string): T | null {
+  const m = swrMemo.get(key);
+  if (m) return m.v as T;
+  try {
+    const raw = localStorage.getItem(SWR_PREFIX + key);
+    if (!raw) return null;
+    const { at, v } = JSON.parse(raw) as { at: number; v: T };
+    if (Date.now() - at > SWR_KEEP_MS) return null;
+    swrMemo.set(key, { at: 0, v }); // known, but not fresh: the next load still asks the server
+    return v;
+  } catch {
+    return null;
+  }
+}
+async function swrLoad<T>(key: string, load: () => Promise<T>, force = false): Promise<T> {
+  const m = swrMemo.get(key);
+  if (!force && m && Date.now() - m.at < SWR_FRESH_MS) return m.v as T;
+  const running = swrInflight.get(key);
+  if (running) return running as Promise<T>;
+  const p = (async () => {
+    const v = await load();
+    swrMemo.set(key, { at: Date.now(), v });
+    try { localStorage.setItem(SWR_PREFIX + key, JSON.stringify({ at: Date.now(), v })); } catch { /* storage full: memory still works */ }
+    return v;
+  })();
+  swrInflight.set(key, p);
+  try { return await p; } finally { swrInflight.delete(key); }
+}
+const listKey = (cityId: string, loc: Loc | null, categoryId?: string | null) =>
+  `list:${cityId}:${categoryId ?? ''}:${loc ? `${loc.lat.toFixed(3)},${loc.lng.toFixed(3)}` : '-'}`;
+/** The last shop list seen for these filters (instant first paint), or null. */
+export const peekStores = (cityId: string, loc: Loc | null, categoryId?: string | null) => swrPeek<StoreListItem[]>(listKey(cityId, loc, categoryId));
+/** The last menu seen for this shop (instant first paint), or null. */
+export const peekStoreMenu = (storeId: string) => swrPeek<StoreMenu>(`menu:${storeId}`);
+/** Loads the menus of the first few shops in the background when the browser is idle, so opening a shop is instant. */
+export function prefetchStoreMenus(storeIds: string[]) {
+  const run = () => { for (const id of storeIds.slice(0, 4)) void getStoreMenu(id).catch(() => undefined); };
+  const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback;
+  if (idle) idle(run); else window.setTimeout(run, 800);
+}
+
+export function listStores(cityId: string, loc: Loc | null, categoryId?: string | null): Promise<StoreListItem[]> {
+  return swrLoad(listKey(cityId, loc, categoryId), () => fetchStores(cityId, loc, categoryId));
+}
+
+async function fetchStores(cityId: string, loc: Loc | null, categoryId?: string | null): Promise<StoreListItem[]> {
   const { data, error } = await supabase.rpc('stores_list', {
     p_city_id: cityId,
     p_lat: loc?.lat ?? null,
@@ -192,7 +245,11 @@ export async function searchStoreProducts(
   }));
 }
 
-export async function getStoreMenu(storeId: string): Promise<StoreMenu> {
+export function getStoreMenu(storeId: string, force = false): Promise<StoreMenu> {
+  return swrLoad(`menu:${storeId}`, () => fetchStoreMenu(storeId), force);
+}
+
+async function fetchStoreMenu(storeId: string): Promise<StoreMenu> {
   const { data, error } = await supabase.rpc('get_store_menu', { p_store_id: storeId });
   if (error || !data) throw new Error(error?.message || 'Could not load this shop');
   const m = data as StoreMenu;

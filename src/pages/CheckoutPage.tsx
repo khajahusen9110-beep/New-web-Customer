@@ -1,9 +1,10 @@
 import { attachOrderLocation, recordCheckoutLocation, startOrderLocation, type LiveFix } from '../lib/orderLocation';
+import { getPermissionState } from '../lib/geo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { WhatsAppOffersCheck } from '../components/WhatsAppOffersCheck';
 import { fetchOffersChoice, saveOffersChoice } from '../lib/offersChoice';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, CalendarDays, CheckCircle2, Info, LocateFixed, MapPin, Navigation, Plus, Wallet as WalletIcon, Zap } from 'lucide-react';
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, Info, LocateFixed, MapPin, Navigation, Plus, Wallet as WalletIcon, Zap } from 'lucide-react';
 import { AddressPickerModal } from '../components/AddressPickerModal';
 import { BillRow, ErrorCard, FeesBreakdownRow, Modal, PageHeader, Spinner, celebrateOrder, toast } from '../components/ui';
 import MaintenancePage from './MaintenancePage';
@@ -107,11 +108,22 @@ export default function CheckoutPage() {
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
   // The phone's position is searched when checkout opens; the server keeps it for the fee and the fee is worked out again from it
   const [liveFix, setLiveFix] = useState<LiveFix | null>(null);
+  // The phone's exact position is REQUIRED to place an order: the browser is asked for it as soon as checkout opens, and the order
+  // button stays off until a position is found. "Try again" asks again.
+  const [locSearching, setLocSearching] = useState(true);
+  const [locDenied, setLocDenied] = useState(false);
+  const [locTick, setLocTick] = useState(0);
   useEffect(() => {
     let on = true;
-    void startOrderLocation().then((f) => { if (on && f) { void recordCheckoutLocation(f); setLiveFix(f); } });
+    setLocSearching(true);
+    void startOrderLocation().then(async (f) => {
+      if (!on) return;
+      if (f) { void recordCheckoutLocation(f); setLiveFix(f); }
+      else setLocDenied((await getPermissionState()) === 'denied');
+      if (on) setLocSearching(false);
+    });
     return () => { on = false; };
-  }, []);
+  }, [locTick]);
 
   const [couponInput, setCouponInput] = useState('');
   // Code the customer applied; the server preview says whether it is valid and what it gives.
@@ -152,6 +164,7 @@ export default function CheckoutPage() {
   const [deliveryInstructions, setDeliveryInstructions] = useState('');
   const [offersOn, setOffersOn] = useState(true);
   const offersTouched = useRef(false);
+  const [billOpen, setBillOpen] = useState(false); // the bill is closed by default: only To Pay shows
   const [placing, setPlacing] = useState(false);
   const [placingMsg, setPlacingMsg] = useState('Placing Order...');
   const [placementError, setPlacementError] = useState<string | null>(null);
@@ -397,7 +410,8 @@ export default function CheckoutPage() {
     expressMinNotMet ||
     !addressId ||
     !cityId ||
-    subtotal <= 0);
+    subtotal <= 0 ||
+    !liveFix);
 
   const bottomNotice = useMemo(() => {
     if (placementError) return placementError;
@@ -484,6 +498,7 @@ export default function CheckoutPage() {
       // placeOrder checks maintenance mode itself right before checkout (no separate request here).
       // Only lines checked as available right now are sent.
       // the customer's exact position, searched while the order is created (never delays it)
+      if (!liveFix) { setLocTick((t) => t + 1); toast("Your phone's location is needed to place the order"); setPlacing(false); return; }
       const liveSearch = startOrderLocation();
       // wait a moment for the newest position so the server measures the delivery distance from where the customer is now
       const fresh = await Promise.race([liveSearch, new Promise<null>((r) => window.setTimeout(() => r(null), 3000))]);
@@ -858,6 +873,20 @@ export default function CheckoutPage() {
 
           {/* Payment */}
           <section className="card pad">
+            {!liveFix && (
+              <div className="card pad" style={{ background: '#ede9fe', marginBottom: 10 }} data-testid="location-required">
+                <strong>📍 {locSearching ? 'Finding your exact location...' : 'Your location is needed to place the order'}</strong>
+                <p className="small" style={{ margin: '4px 0 0' }}>
+                  {locSearching
+                    ? 'Please allow location if your browser asks. The delivery partner comes to where you are.'
+                    : locDenied
+                    ? 'Location is blocked for this site. Tap the lock icon next to the web address, set Location to Allow, then press Try again.'
+                    : 'The delivery partner comes to where you are, and the delivery distance is measured from it. Switch on location and press Try again.'}
+                </p>
+                <p className="small" style={{ margin: '4px 0 0' }}>ಆರ್ಡರ್ ಮಾಡಲು ನಿಮ್ಮ ಲೊಕೇಶನ್ ಬೇಕು. ದಯವಿಟ್ಟು Allow ಒತ್ತಿ.</p>
+                {!locSearching && <button type="button" className="btn btn-primary" style={{ marginTop: 8 }} onClick={() => setLocTick((t) => t + 1)}>Try again</button>}
+              </div>
+            )}
             {liveFix && (() => {
               const awayKm = selectedAddress?.lat != null && selectedAddress?.lng != null ? haversineKm(Number(selectedAddress.lat), Number(selectedAddress.lng), liveFix.lat, liveFix.lng) : 0;
               const far = awayKm > 0.3;
@@ -935,13 +964,42 @@ export default function CheckoutPage() {
             </section>
           )}
           <section className="card pad">
-            <h3>Bill Details</h3>
+            {/* Closed by default: only the full amount to pay shows. Tap to see every line (like Swiggy); To Pay always includes them all. */}
+            <button type="button" className="bill-toggle" onClick={() => setBillOpen((o) => !o)} aria-expanded={billOpen} style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center', background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer' }}>
+              <span>
+                <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                  <b style={{ fontSize: 16 }}>To Pay</b>
+                  {total != null && deliveryAvailable ? (
+                    <>
+                      {discount + promoDiscount > 0 && <s className="muted small">{rupees(total + discount + promoDiscount, 2)}</s>}
+                      <b className="text-primary" style={{ fontSize: 20 }}>{rupees(total, 2)}</b>
+                    </>
+                  ) : <b>--</b>}
+                </span>
+                {total != null && deliveryAvailable && discount + promoDiscount > 0 && (
+                  <span className="small cashback-text bold" style={{ display: 'block' }}>🎉 {rupees(discount + promoDiscount, 2)} saved on the total!</span>
+                )}
+                <span className="small text-primary bold" style={{ display: 'block' }}>{billOpen ? 'Hide bill' : 'View detailed bill'}</span>
+              </span>
+              <ChevronDown size={18} style={{ transform: billOpen ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }} />
+            </button>
             {loadingCart && fresh.length === 0 ? (
               <div className="center-pad">
                 <Spinner />
               </div>
             ) : (
               <>
+                {rulesOn && feeInfo!.nudges.length > 0 && (
+                  <button type="button" className="fee-nudge" onClick={() => navigate(-1)}>
+                    <span className="fee-nudge-text">🎉 {feeInfo!.nudges[0].text}</span>
+                    <span className="fee-nudge-save">Save ₹{Math.round(feeInfo!.nudges[0].saves)} · Add items</span>
+                  </button>
+                )}
+                <BillRow label="Item total" value={rupees(subtotal, 2)} />
+                {promoDiscount > 0 && <BillRow label={`Offer ${Math.round(promoInfo?.percent ?? 0)}% OFF`} value={`−${rupees(promoDiscount, 2)}`} accent />}
+                {discount > 0 && <BillRow label={`Coupon discount (${previewCoupon?.code})`} value={`−${rupees(discount, 2)}`} accent />}
+                {billOpen && (
+                <>
                 {fresh.map((i) =>
                   i.state === 'ok' && !hotelClosed ? (
                     <BillRow key={i.key} label={<>{`${i.displayName} × ${i.cartItem.quantity}`}{(i.cartItem.custom_note || i.cartItem.custom_photo_path) && <span className="muted small block">{i.cartItem.custom_note ? `✏️ ${i.cartItem.custom_note}` : ''}{i.cartItem.custom_note && i.cartItem.custom_photo_path ? ' · ' : ''}{i.cartItem.custom_photo_path ? '📷 Photo added' : ''}</span>}</>} value={rupees(i.totalPrice)} />
@@ -954,15 +1012,6 @@ export default function CheckoutPage() {
                   ),
                 )}
                 <hr />
-                {rulesOn && feeInfo!.nudges.length > 0 && (
-                  <button type="button" className="fee-nudge" onClick={() => navigate(-1)}>
-                    <span className="fee-nudge-text">🎉 {feeInfo!.nudges[0].text}</span>
-                    <span className="fee-nudge-save">Save ₹{Math.round(feeInfo!.nudges[0].saves)} · Add items</span>
-                  </button>
-                )}
-                <BillRow label="Item total" value={rupees(subtotal, 2)} />
-                {promoDiscount > 0 && <BillRow label={`Offer ${Math.round(promoInfo?.percent ?? 0)}% OFF`} value={`−${rupees(promoDiscount, 2)}`} accent />}
-                {discount > 0 && <BillRow label={`Coupon discount (${previewCoupon?.code})`} value={`−${rupees(discount, 2)}`} accent />}
                 {storeFee > 0 && <BillRow label={shopCount > 1 ? `Store fee (${shopCount} stores)` : 'Store fee'} value={rupees(storeFee)} />}
                 <BillRow
                   label="Delivery Fee"
@@ -983,20 +1032,7 @@ export default function CheckoutPage() {
                 {/* Handling + platform fee sit under one "Fees & Other Charges" row; tap to see each (the To Pay total includes them) */}
                 <FeesBreakdownRow handlingFee={handlingFee} platformFee={platformFee} />
                 {walletApplied > 0 && <BillRow label="Wallet" value={`−${rupees(walletApplied, 2)}`} accent />}
-                <hr />
-                <BillRow
-                  label="To Pay"
-                  value={total != null && deliveryAvailable ? (
-                    <>
-                      {discount + promoDiscount > 0 && <s className="muted small" style={{ marginRight: 6, fontWeight: 400 }}>{rupees(total + discount + promoDiscount, 2)}</s>}
-                      {rupees(total, 2)}
-                    </>
-                  ) : '--'}
-                  bold
-                  accent
-                />
-                {total != null && deliveryAvailable && discount + promoDiscount > 0 && (
-                  <p className="small cashback-text bold" style={{ margin: '2px 0 0' }}>🎉 {rupees(discount + promoDiscount, 2)} saved on the total!</p>
+                </>
                 )}
                 {cashback > 0 && <p className="small cashback-text bold">🎁 {rupees(cashback, 2)} cashback after delivery</p>}
               </>
@@ -1014,6 +1050,8 @@ export default function CheckoutPage() {
                 'Closed right now'
               ) : unavailable.length ? (
                 'Remove unavailable items & continue'
+              ) : !liveFix ? (
+                locSearching ? 'Getting your location...' : 'Allow location to place order'
               ) : (
                 advanceDue > 0
                   ? `Pay ${rupees(advanceDue)} advance & place order`

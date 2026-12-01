@@ -9,7 +9,7 @@ import { getPromoBanners } from '../../lib/repository';
 import { cartCount, useCart } from '../../store/cart';
 import type { CartItem, PromoBanner } from '../../lib/types';
 import {
-  getCustomerLocation, getStoreCardInfo, getStoreMenu, getStoresConfig, listStores, searchStoreProducts,
+  getCustomerLocation, getStoreCardInfo, getStoreMenu, getStoresConfig, listStores, peekStores, prefetchStoreMenus, searchStoreProducts,
   type Loc, type StoreCardInfo, type StoreListItem, type StoreProductHit, type StoreSort, type StoresConfig,
 } from '../../lib/stores';
 import { getHelperConfig } from '../../lib/helper';
@@ -47,7 +47,8 @@ export default function StoresPage() {
   const [menuOpen, openMenu, closeMenu] = useOpen();
   const [allCats, setAllCats] = useState(false);
   const [banners, setBanners] = useState<PromoBanner[]>([]);
-  useEffect(() => { if (cityId) void getPromoBanners(cityId, 'grocery').then(setBanners).catch(() => undefined); }, [cityId]);
+  // Banners made for the Stores tab; until the city adds any, the Grocery home banners show here
+  useEffect(() => { if (cityId) void getPromoBanners(cityId, 'stores').then((s) => s.length ? s : getPromoBanners(cityId, 'grocery')).then(setBanners).catch(() => undefined); }, [cityId]);
   const openBanner = (b: PromoBanner) => {
     if (!b.link_value) return;
     if (b.link_type === 'hotel') navigate(`/hotel/${b.link_value}`);
@@ -66,7 +67,13 @@ export default function StoresPage() {
   const load = async () => {
     if (!cityId || !cfg?.stores_enabled || !locDone) return;
     setError(null);
-    try { setStores(null); setStores(await listStores(cityId, loc, catId || null)); } catch (e) { setError((e as Error).message); }
+    // last list seen shows at once; the fresh one replaces it (and the first shops' menus load in the background)
+    setStores(peekStores(cityId, loc, catId || null));
+    try {
+      const fresh = await listStores(cityId, loc, catId || null);
+      setStores(fresh);
+      prefetchStoreMenus(fresh.map((s) => s.store_id));
+    } catch (e) { setError((e as Error).message); }
   };
   useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [cityId, cfg?.stores_enabled, locDone, loc?.lat, loc?.lng, catId]);
 

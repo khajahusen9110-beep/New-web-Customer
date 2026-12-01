@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Plus, Search, Store as StoreIcon, X } from 'lucide-react';
 import { CenterSpinner, ConfirmDialog, Modal, EmptyState, ErrorCard, FloatingCartButton, PageHeader, QuantityStepper, toast } from '../../components/ui';
-import { getStoreMenu, type StoreMenu } from '../../lib/stores';
+import { getStoreMenu, peekStoreMenu, type StoreMenu } from '../../lib/stores';
 import { requestQuote } from '../../lib/quotes';
 import { uploadCustomPhoto } from '../../lib/stores';
 import { rememberStoreVendor } from '../../lib/storeVendor';
@@ -36,7 +36,10 @@ export default function StorePage() {
 
   const load = async () => {
     setError(null);
-    try { setMenu(await getStoreMenu(storeId)); } catch (e) { setError((e as Error).message); }
+    // last menu seen shows at once; the fresh one replaces it a moment later
+    const seen = peekStoreMenu(storeId);
+    if (seen) setMenu(seen);
+    try { setMenu(await getStoreMenu(storeId)); } catch (e) { if (!seen) setError((e as Error).message); }
   };
   useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [storeId]);
   useEffect(() => { if (menu) rememberStoreVendor(storeId, true); }, [menu, storeId]);
