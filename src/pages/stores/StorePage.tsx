@@ -59,7 +59,7 @@ export default function StorePage() {
     if (f) return all.filter((p) => p.name.toLowerCase().includes(f));
     if (cat === 'rec') {
       const off = (p: (typeof all)[number]) => (p.mrp != null && p.mrp > p.price ? 1 : 0);
-      return all.filter((p) => p.is_available).map((p, i) => ({ p, i })).sort((a, b) => off(b.p) - off(a.p) || a.i - b.i).map((x) => x.p); // every available product, offers first
+      return all.filter((p) => p.is_available).map((p, i) => ({ p, i })).sort((a, b) => off(b.p) - off(a.p) || a.i - b.i).slice(0, 12).map((x) => x.p);
     }
     return all.filter((p) => p.category_id === cat);
   }, [menu, cat, find]);
