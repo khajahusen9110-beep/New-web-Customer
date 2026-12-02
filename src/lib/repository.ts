@@ -511,19 +511,30 @@ export function getTodaysDiscounts(cityId: string, forceRefresh = false): Promis
     async () => {
       const { data, error } = await supabase.rpc('get_todays_discounts', { p_city_id: cityId });
       if (error || !Array.isArray(data)) return { value: [] as TodayDiscount[], cache: false as const };
-      return (data as Record<string, unknown>[]).map((r) => ({
-        productId: String(r.product_id),
-        vendorId: String(r.vendor_id),
-        vendorName: String(r.vendor_name ?? ''),
-        name: String(r.name ?? ''),
-        imageUrl: (r.image_url as string | null) ?? null,
-        price: Number(r.price) || 0,
-        mrp: Number(r.mrp) || 0,
-        discountPct: Number(r.discount_pct) || 0,
-      }));
+      return (data as Record<string, unknown>[]).map(toTodayDiscount);
     },
     forceRefresh,
   );
+}
+
+function toTodayDiscount(r: Record<string, unknown>): TodayDiscount {
+  return {
+    productId: String(r.product_id),
+    vendorId: String(r.vendor_id),
+    vendorName: String(r.vendor_name ?? ''),
+    name: String(r.name ?? ''),
+    imageUrl: (r.image_url as string | null) ?? null,
+    price: Number(r.price) || 0,
+    mrp: Number(r.mrp) || 0,
+    discountPct: Number(r.discount_pct) || 0,
+  };
+}
+
+/** "View all": every discounted dish (30%+ off) of every open hotel, best discount first (no per-hotel limit). */
+export async function getAllTodaysDiscounts(cityId: string): Promise<TodayDiscount[]> {
+  const { data, error } = await supabase.rpc('get_todays_discounts', { p_city_id: cityId, p_per_hotel: 100, p_limit: 300 });
+  if (error || !Array.isArray(data)) return [];
+  return (data as Record<string, unknown>[]).map(toTodayDiscount);
 }
 
 export interface TopHotel {

@@ -46,6 +46,7 @@ import {
   peekFoodHomeMeta,
   getTopHotels,
   getTodaysDiscounts,
+  getAllTodaysDiscounts,
   getTierPhotos,
   type TodayDiscount,
   type FoodHomeMeta,
@@ -258,29 +259,37 @@ interface TopHotelEntry extends TopHotel {
 }
 
 /** "Today's Discounts": dishes with a big discount, the biggest first (max 3 per hotel). A tap opens that hotel. */
-function TodaysDiscountsRow({ items, onOpen }: { items: TodayDiscount[]; onOpen: (d: TodayDiscount) => void }) {
+function DiscountCardButton({ d, onOpen }: { d: TodayDiscount; onOpen: (d: TodayDiscount) => void }) {
+  return (
+    <button className="card discount-card" onClick={() => onOpen(d)}>
+      <div className="discount-img">
+        <ProductImage url={d.imageUrl} alt={d.name} width={320} />
+        <span className="discount-badge">{d.discountPct}% OFF</span>
+      </div>
+      <div className="discount-info">
+        <strong className="ellipsis">{d.name}</strong>
+        <span className="muted small ellipsis">{d.vendorName}</span>
+        <span>
+          <strong>₹{Math.round(d.price)}</strong> <s className="muted small">₹{Math.round(d.mrp)}</s>
+        </span>
+      </div>
+    </button>
+  );
+}
+
+function TodaysDiscountsRow({ items, onOpen, onViewAll }: { items: TodayDiscount[]; onOpen: (d: TodayDiscount) => void; onViewAll: () => void }) {
   if (items.length === 0) return null;
   return (
     <section className="featured-section todays-discounts">
       <div className="top-hotels-head">
         <h3 className="section-title">🔥 Today's Discounts</h3>
-        <span className="muted small">Best offers first</span>
+        <button type="button" className="view-all-link" onClick={onViewAll}>
+          View all <ChevronRight size={14} />
+        </button>
       </div>
       <div className="featured-row">
         {items.map((d) => (
-          <button key={d.productId} className="card discount-card" onClick={() => onOpen(d)}>
-            <div className="discount-img">
-              <ProductImage url={d.imageUrl} alt={d.name} width={320} />
-              <span className="discount-badge">{d.discountPct}% OFF</span>
-            </div>
-            <div className="discount-info">
-              <strong className="ellipsis">{d.name}</strong>
-              <span className="muted small ellipsis">{d.vendorName}</span>
-              <span>
-                <strong>₹{Math.round(d.price)}</strong> <s className="muted small">₹{Math.round(d.mrp)}</s>
-              </span>
-            </div>
-          </button>
+          <DiscountCardButton key={d.productId} d={d} onOpen={onOpen} />
         ))}
       </div>
     </section>
@@ -870,6 +879,14 @@ export default function HomePage() {
   const [topHotels, setTopHotels] = useState<TopHotelEntry[]>([]);
   const [todayDiscounts, setTodayDiscounts] = useState<TodayDiscount[]>([]);
   const [tierPhotos, setTierPhotos] = useState<Record<string, string>>({});
+  const [allDiscounts, setAllDiscounts] = useState<TodayDiscount[] | null>(null);
+  const [allDiscountsOpen, setAllDiscountsOpen] = useState(false);
+  const openAllDiscounts = () => {
+    setAllDiscountsOpen(true);
+    setAllDiscounts(null);
+    if (cityId) void getAllTodaysDiscounts(cityId).then(setAllDiscounts);
+    else setAllDiscounts([]);
+  };
   const [recentGrocery, setRecentGrocery] = useState<ResolvedProduct[]>([]);
   const [recentFood, setRecentFood] = useState<ResolvedProduct[]>([]);
   const [dishes, setDishes] = useState<DishCategory[]>([]);
@@ -1672,7 +1689,28 @@ export default function HomePage() {
                     <TodaysDiscountsRow
                       items={todayDiscounts}
                       onOpen={(d) => navigate(`/hotel/${d.vendorId}?name=${encodeURIComponent(d.vendorName)}`)}
+                      onViewAll={openAllDiscounts}
                     />
+                    <Modal open={allDiscountsOpen} onClose={() => setAllDiscountsOpen(false)} title="🔥 Today's Discounts" wide>
+                      {allDiscounts === null ? (
+                        <div className="center" style={{ padding: 24 }}><Spinner size={24} /></div>
+                      ) : allDiscounts.length === 0 ? (
+                        <p className="muted">No discounts right now. Please check again later.</p>
+                      ) : (
+                        <>
+                          <p className="muted small" style={{ marginBottom: 8 }}>{allDiscounts.length} dishes on offer · biggest discount first</p>
+                          <div className="discount-grid">
+                            {allDiscounts.map((d) => (
+                              <DiscountCardButton
+                                key={d.productId}
+                                d={d}
+                                onOpen={(x) => { setAllDiscountsOpen(false); navigate(`/hotel/${x.vendorId}?name=${encodeURIComponent(x.vendorName)}`); }}
+                              />
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </Modal>
                     <PriceTierCards meta={foodMeta} photos={tierPhotos} onSelect={setTier} />
                     <TopHotelsRow
                       hotels={topHotels}

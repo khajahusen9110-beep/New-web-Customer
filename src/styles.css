@@ -1442,3 +1442,9 @@ h3, .section-title { letter-spacing: -0.015em; }
 @keyframes tierGlow { 0%, 100% { box-shadow: 0 4px 10px -2px var(--glow); } 50% { box-shadow: 0 6px 20px 0 var(--glow); } }
 .price-tier-card:not(:disabled) { animation: tierGlow 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .price-tier-card:not(:disabled) { animation: none; box-shadow: 0 5px 14px -2px var(--glow); } }
+
+/* Today's Discounts: "View all" link and the full list */
+.view-all-link { display: inline-flex; align-items: center; gap: 2px; background: none; border: 0; padding: 4px 6px; font-size: 13px; font-weight: 800; color: var(--primary); cursor: pointer; }
+.discount-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.discount-grid .discount-card { width: 100%; }
+@media (min-width: 640px) { .discount-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
