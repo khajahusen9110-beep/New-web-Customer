@@ -476,6 +476,40 @@ export function getFoodHomeMeta(cityId: string, forceRefresh = false): Promise<F
   );
 }
 
+export interface TodayDiscount {
+  productId: string;
+  vendorId: string;
+  vendorName: string;
+  name: string;
+  imageUrl: string | null;
+  price: number;
+  mrp: number;
+  discountPct: number;
+}
+
+/** "Today's Discounts": hotel dishes with 30%+ off, best discount first, at most 3 per hotel (the server decides). */
+export function getTodaysDiscounts(cityId: string, forceRefresh = false): Promise<TodayDiscount[]> {
+  return cached(
+    `todaysDiscounts:${cityId}`,
+    2 * 60_000,
+    async () => {
+      const { data, error } = await supabase.rpc('get_todays_discounts', { p_city_id: cityId });
+      if (error || !Array.isArray(data)) return { value: [] as TodayDiscount[], cache: false as const };
+      return (data as Record<string, unknown>[]).map((r) => ({
+        productId: String(r.product_id),
+        vendorId: String(r.vendor_id),
+        vendorName: String(r.vendor_name ?? ''),
+        name: String(r.name ?? ''),
+        imageUrl: (r.image_url as string | null) ?? null,
+        price: Number(r.price) || 0,
+        mrp: Number(r.mrp) || 0,
+        discountPct: Number(r.discount_pct) || 0,
+      }));
+    },
+    forceRefresh,
+  );
+}
+
 export interface TopHotel {
   vendor: Vendor;
   orders: number;

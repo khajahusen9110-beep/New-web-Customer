@@ -45,6 +45,8 @@ import {
   getFoodHomeMeta,
   peekFoodHomeMeta,
   getTopHotels,
+  getTodaysDiscounts,
+  type TodayDiscount,
   type FoodHomeMeta,
   type TopHotel,
   getHotelsServingDish,
@@ -251,6 +253,36 @@ function TierTabs({
 interface TopHotelEntry extends TopHotel {
   slots?: OperatingSlot[];
   rating: number;
+}
+
+/** "Today's Discounts": dishes with a big discount, the biggest first (max 3 per hotel). A tap opens that hotel. */
+function TodaysDiscountsRow({ items, onOpen }: { items: TodayDiscount[]; onOpen: (d: TodayDiscount) => void }) {
+  if (items.length === 0) return null;
+  return (
+    <section className="featured-section todays-discounts">
+      <div className="top-hotels-head">
+        <h3 className="section-title">🔥 Today's Discounts</h3>
+        <span className="muted small">Best offers first</span>
+      </div>
+      <div className="featured-row">
+        {items.map((d) => (
+          <button key={d.productId} className="card discount-card" onClick={() => onOpen(d)}>
+            <div className="discount-img">
+              <ProductImage url={d.imageUrl} alt={d.name} width={320} />
+              <span className="discount-badge">{d.discountPct}% OFF</span>
+            </div>
+            <div className="discount-info">
+              <strong className="ellipsis">{d.name}</strong>
+              <span className="muted small ellipsis">{d.vendorName}</span>
+              <span>
+                <strong>₹{Math.round(d.price)}</strong> <s className="muted small">₹{Math.round(d.mrp)}</s>
+              </span>
+            </div>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 /** "Top Hotels": the hotels this city orders from most (real order counts), best first. */
@@ -834,6 +866,7 @@ export default function HomePage() {
     if (storesReplaceGrocery && !modeParam && serviceMode !== 'food_only') navigate('/stores', { replace: true });
   }, [storesReplaceGrocery, modeParam, serviceMode, navigate]);
   const [topHotels, setTopHotels] = useState<TopHotelEntry[]>([]);
+  const [todayDiscounts, setTodayDiscounts] = useState<TodayDiscount[]>([]);
   const [recentGrocery, setRecentGrocery] = useState<ResolvedProduct[]>([]);
   const [recentFood, setRecentFood] = useState<ResolvedProduct[]>([]);
   const [dishes, setDishes] = useState<DishCategory[]>([]);
@@ -1206,6 +1239,10 @@ export default function HomePage() {
     // Price-tier bands + counts, and the "Top Hotels" row (real order counts).
     setFoodMeta(peekFoodHomeMeta(cityId));
     setTopHotels([]);
+    setTodayDiscounts([]);
+    getTodaysDiscounts(cityId)
+      .then((list) => !cancelled && setTodayDiscounts(list))
+      .catch(() => undefined);
     getFoodHomeMeta(cityId)
       .then(async (meta) => {
         if (cancelled || !meta) return;
@@ -1625,6 +1662,10 @@ export default function HomePage() {
                 // Budget tiers -> Top Hotels -> special offer, straight after the banner.
                 const hotelPicks = (
                   <>
+                    <TodaysDiscountsRow
+                      items={todayDiscounts}
+                      onOpen={(d) => navigate(`/hotel/${d.vendorId}?name=${encodeURIComponent(d.vendorName)}`)}
+                    />
                     <PriceTierCards meta={foodMeta} onSelect={setTier} />
                     <TopHotelsRow
                       hotels={topHotels}
