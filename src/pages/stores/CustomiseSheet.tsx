@@ -50,6 +50,8 @@ export function CustomiseSheet({ product, userId, initial, editing, onClose, onD
   const unitPrice = (variants.find((v) => v.id === variantId)?.price ?? product.price) + (customised ? extra : 0);
   const required = product.custom_required === true;
   const lead = product.custom_lead_hours ?? 0;
+  // A plain product with sizes/options: tapping an option adds it to the cart at once (no second button)
+  const autoAdd = variants.length > 0 && !editing && !custom;
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -79,11 +81,11 @@ export function CustomiseSheet({ product, userId, initial, editing, onClose, onD
       open
       onClose={onClose}
       title={product.name}
-      footer={
+      footer={autoAdd ? undefined : (
         <button className="btn btn-primary btn-lg" disabled={busy} onClick={submit}>
-          {busy ? <Spinner size={18} light /> : editing ? 'Save changes' : `Add to cart · ${rupee(unitPrice * qty)}`}
+          {busy ? <Spinner size={18} light /> : editing ? 'Save changes' : variants.length > 0 && !variantId ? 'Choose an option' : `Add to cart · ${rupee(unitPrice * qty)}`}
         </button>
-      }
+      )}
     >
       <div className="stack">
         {variants.length > 0 && (
@@ -91,13 +93,14 @@ export function CustomiseSheet({ product, userId, initial, editing, onClose, onD
             <strong className="block">Choose an option *</strong>
             <div className="row gap-8" style={{ flexWrap: 'wrap', marginTop: 6 }}>
               {variants.map((v) => (
-                <button key={v.id} type="button" className={`chip ${variantId === v.id ? 'chip-on' : ''}`} onClick={() => setVariantId(v.id)}>
+                <button key={v.id} type="button" className={`chip ${variantId === v.id ? 'chip-on' : ''}`} onClick={() => { setVariantId(v.id); if (autoAdd) onDone({ variantId: v.id, note: null, photoPath: null, quantity: Math.max(qty, moq) }); }}>
                   {v.label} · {rupee(v.price)}
                 </button>
               ))}
             </div>
           </div>
         )}
+        {autoAdd && <p className="muted small">Tap an option to add it to your cart. · ಆಯ್ಕೆಯನ್ನು ಒತ್ತಿದರೆ ಕಾರ್ಟ್‌ಗೆ ಸೇರುತ್ತದೆ.</p>}
         {moq > 1 && !editing && <p className="muted small">Minimum order: {moq}</p>}
         {extra > 0 && custom && <p className="muted small">Customising costs ₹{extra} extra per piece{customised ? ' (added)' : ''}. · ಕಸ್ಟಮೈಸ್ ಮಾಡಲು ಪ್ರತಿ ಒಂದಕ್ಕೆ ₹{extra} ಹೆಚ್ಚು.</p>}
         {lead > 0 && <p className="muted small">Made to order · needs {lead} hour{lead > 1 ? 's' : ''} notice, so choose a Scheduled time at checkout. · ಆರ್ಡರ್‌ಗೆ ತಯಾರಿಸಲಾಗುತ್ತದೆ, {lead} ಗಂಟೆ ಮುಂಚಿತವಾಗಿ ತಿಳಿಸಿ.</p>}
@@ -125,7 +128,7 @@ export function CustomiseSheet({ product, userId, initial, editing, onClose, onD
             <p className="muted small">Only you and the shop can see this photo.</p>
           </div>
         )}
-        {!editing && (
+        {!editing && !autoAdd && (
           <div className="row between">
             <strong>Quantity</strong>
             <QuantityStepper quantity={qty} onIncrease={() => setQty((q) => q + 1)} onDecrease={() => setQty((q) => Math.max(moq, q - 1))} />
