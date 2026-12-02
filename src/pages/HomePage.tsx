@@ -91,7 +91,7 @@ import type { CartItem, Category, Coupon, LocalAd, OperatingSlot, PriceTier, Pro
 import { PromoCarousel } from '../components/PromoCarousel';
 import { ScratchCard as ScratchCardReveal } from '../components/ScratchCard';
 import { Gift } from 'lucide-react';
-import { LocalAdStrip } from '../components/LocalAdStrip';
+import { LocalAdStrip, SponsoredSlot } from '../components/LocalAdStrip';
 import { OfferBanner } from '../components/OfferBanner';
 import { OfferInline } from '../lib/promo';
 import { useDebounced, useFreshCart, useInfiniteSentinel, useMyWallet } from '../lib/hooks';
@@ -1712,6 +1712,7 @@ export default function HomePage() {
                       )}
                     </Modal>
                     <PriceTierCards meta={foodMeta} photos={tierPhotos} onSelect={setTier} />
+                    <SponsoredSlot cityId={cityId} placement="food_middle" />
                     <TopHotelsRow
                       hotels={topHotels}
                       onOpen={(v) => navigate(`/hotel/${v.id}?name=${encodeURIComponent(v.name)}`)}

@@ -14,6 +14,7 @@ import {
 } from '../../lib/stores';
 import { getHelperConfig } from '../../lib/helper';
 import { StoreCard, StoreProductRow } from './parts';
+import { SponsoredSlot } from '../../components/LocalAdStrip';
 
 const SORTS: { key: StoreSort; label: string }[] = [
   { key: 'cheapest', label: 'Cheapest' },
@@ -153,6 +154,7 @@ export default function StoresPage() {
       />
       <div className="content-pad narrow stack">
         {!searchingNow && banners.length > 0 && <PromoCarousel banners={banners} onOpen={openBanner} />}
+        {!searchingNow && <SponsoredSlot cityId={cityId} placement="stores_home" />}
 
         <button className="list-card" onClick={() => navigate('/quotes')} style={{ padding: '10px 14px' }}>
           <span className="grow"><strong className="block">My price quotes</strong><span className="muted small">Ask a shop for a price on custom work</span></span>

@@ -757,7 +757,9 @@ const LOCAL_AD_COLS =
   'id,city_id,advertiser_name,image_url,video_url,media_type,placement,ad_type,link_type,link_value,sort_order,starts_at,ends_at';
 const MAX_LOCAL_ADS = 5;
 
-const localAdsKey = (cityId: string, placement: 'home' | 'food_bottom' | 'grocery_bottom') => `localAds:${cityId}:${placement}`;
+export type LocalAdPlacement = 'home' | 'food_bottom' | 'grocery_bottom' | 'food_middle' | 'stores_home' | 'store_page';
+
+const localAdsKey = (cityId: string, placement: LocalAdPlacement) => `localAds:${cityId}:${placement}`;
 
 const liveLocalAds = (list: LocalAd[]) => {
   const now = Date.now();
@@ -765,7 +767,7 @@ const liveLocalAds = (list: LocalAd[]) => {
 };
 
 /** Last-seen local ads (instant first paint); fresh ones come from getLocalAds. */
-export const peekLocalAds = (cityId: string, placement: 'home' | 'food_bottom' | 'grocery_bottom') => {
+export const peekLocalAds = (cityId: string, placement: LocalAdPlacement) => {
   const seen = peek<LocalAd[]>(localAdsKey(cityId, placement));
   return seen ? liveLocalAds(seen) : null;
 };
@@ -776,7 +778,7 @@ export const peekLocalAds = (cityId: string, placement: 'home' | 'food_bottom' |
  */
 export async function getLocalAds(
   cityId: string,
-  placement: 'home' | 'food_bottom' | 'grocery_bottom',
+  placement: LocalAdPlacement,
   forceRefresh = false,
 ): Promise<LocalAd[]> {
   const list = await cached(
