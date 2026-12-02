@@ -46,6 +46,7 @@ import {
   peekFoodHomeMeta,
   getTopHotels,
   getTodaysDiscounts,
+  getTierPhotos,
   type TodayDiscount,
   type FoodHomeMeta,
   type TopHotel,
@@ -189,7 +190,7 @@ function tierBand(tier: PriceTier, meta: FoodHomeMeta | null): string {
 }
 
 /** Three cards that narrow the hotel list to one price tier. */
-function PriceTierCards({ meta, onSelect }: { meta: FoodHomeMeta | null; onSelect: (tier: PriceTier) => void }) {
+function PriceTierCards({ meta, photos, onSelect }: { meta: FoodHomeMeta | null; photos: Record<string, string>; onSelect: (tier: PriceTier) => void }) {
   return (
     <section className="tier-section">
       <h3 className="section-title">Restaurants for every budget</h3>
@@ -200,6 +201,7 @@ function PriceTierCards({ meta, onSelect }: { meta: FoodHomeMeta | null; onSelec
           const empty = count === 0;
           return (
             <button key={t} className={`price-tier-card ${TIER_CLASS[t]}`} disabled={empty} onClick={() => onSelect(t)}>
+              {photos[t] && <span className="tier-photo" style={{ backgroundImage: `url(${photos[t]})` }} aria-hidden="true" />}
               <span className="tier-icon-wrap">
                 <Icon size={18} />
               </span>
@@ -867,6 +869,7 @@ export default function HomePage() {
   }, [storesReplaceGrocery, modeParam, serviceMode, navigate]);
   const [topHotels, setTopHotels] = useState<TopHotelEntry[]>([]);
   const [todayDiscounts, setTodayDiscounts] = useState<TodayDiscount[]>([]);
+  const [tierPhotos, setTierPhotos] = useState<Record<string, string>>({});
   const [recentGrocery, setRecentGrocery] = useState<ResolvedProduct[]>([]);
   const [recentFood, setRecentFood] = useState<ResolvedProduct[]>([]);
   const [dishes, setDishes] = useState<DishCategory[]>([]);
@@ -1240,6 +1243,10 @@ export default function HomePage() {
     setFoodMeta(peekFoodHomeMeta(cityId));
     setTopHotels([]);
     setTodayDiscounts([]);
+    setTierPhotos({});
+    getTierPhotos(cityId)
+      .then((m) => !cancelled && setTierPhotos(m))
+      .catch(() => undefined);
     getTodaysDiscounts(cityId)
       .then((list) => !cancelled && setTodayDiscounts(list))
       .catch(() => undefined);
@@ -1666,7 +1673,7 @@ export default function HomePage() {
                       items={todayDiscounts}
                       onOpen={(d) => navigate(`/hotel/${d.vendorId}?name=${encodeURIComponent(d.vendorName)}`)}
                     />
-                    <PriceTierCards meta={foodMeta} onSelect={setTier} />
+                    <PriceTierCards meta={foodMeta} photos={tierPhotos} onSelect={setTier} />
                     <TopHotelsRow
                       hotels={topHotels}
                       onOpen={(v) => navigate(`/hotel/${v.id}?name=${encodeURIComponent(v.name)}`)}

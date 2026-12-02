@@ -476,6 +476,22 @@ export function getFoodHomeMeta(cityId: string, forceRefresh = false): Promise<F
   );
 }
 
+/** One dish photo per price tier (luxury / medium / low_budget), for the budget cards. Empty when none. */
+export function getTierPhotos(cityId: string, forceRefresh = false): Promise<Record<string, string>> {
+  return cached(
+    `tierPhotos:${cityId}`,
+    30 * 60_000,
+    async () => {
+      const { data, error } = await supabase.rpc('get_tier_photos', { p_city_id: cityId });
+      if (error || !Array.isArray(data)) return { value: {} as Record<string, string>, cache: false as const };
+      const out: Record<string, string> = {};
+      for (const r of data as { tier: string; image_url: string | null }[]) if (r.image_url) out[r.tier] = r.image_url;
+      return out;
+    },
+    forceRefresh,
+  );
+}
+
 export interface TodayDiscount {
   productId: string;
   vendorId: string;
