@@ -172,8 +172,10 @@ function useLoggedInEffects() {
       if (!cancelled) setVerified(true);
     })();
 
-    // Single-device session check every 2 minutes, plus on tab focus.
-    const interval = setInterval(() => void checkStillActiveDevice(), 2 * 60 * 1000);
+    // Single-device session check every 5 minutes while the tab is visible, plus on tab focus.
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') void checkStillActiveDevice();
+    }, 5 * 60 * 1000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         void checkStillActiveDevice();

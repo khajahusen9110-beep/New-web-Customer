@@ -6,7 +6,59 @@ import { supabase } from './supabase';
 import { useSession } from '../store/session';
 
 const SESSION_KEY = 'sndmart_analytics_session_id';
-const HEARTBEAT_MS = 60_000;
+// Server load: heartbeat every 3 min (was 1 min), a page view refreshes "last seen" at most once
+// a minute, and small events are sent together in one request.
+const HEARTBEAT_MS = 180_000;
+const TOUCH_MIN_GAP_MS = 60_000;
+const FLUSH_AFTER_MS = 20_000;
+const FLUSH_AT_COUNT = 15;
+/** Events that matter for money / funnel numbers go out at once (with anything queued before them). */
+const SEND_NOW = new Set([
+  'order_placed',
+  'payment_failed',
+  'payment_method_selected',
+  'checkout_started',
+  'registration_success',
+  'login_success',
+  'app_error',
+]);
+let lastTouchAt = 0;
+type EventRow = {
+  session_id: string;
+  user_id: string | null;
+  event_name: string;
+  page: string | null;
+  metadata: Record<string, unknown> | null;
+};
+let queue: EventRow[] = [];
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushEvents(): void {
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  if (!queue.length) return;
+  const batch = queue;
+  queue = [];
+  try {
+    supabase
+      .from('analytics_events')
+      .insert(batch.length === 1 ? batch[0] : batch)
+      .then(undefined, () => {});
+  } catch {
+    /* tracking must never throw into the caller */
+  }
+}
+
+function queueEvent(row: EventRow): void {
+  queue.push(row);
+  if (SEND_NOW.has(row.event_name) || queue.length >= FLUSH_AT_COUNT) {
+    flushEvents();
+  } else if (!flushTimer) {
+    flushTimer = setTimeout(flushEvents, FLUSH_AFTER_MS);
+  }
+}
 
 let sessionId: string | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -118,13 +170,18 @@ export function initAnalyticsSession(): Promise<void> {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') sendHeartbeat();
+    else flushEvents(); // tab hidden / closing: send what is queued
   });
+  window.addEventListener('pagehide', flushEvents);
 
   return sessionReady;
 }
 
 function sendHeartbeat(): void {
   if (!sessionId) return;
+  const now = Date.now();
+  if (now - lastTouchAt < TOUCH_MIN_GAP_MS) return;
+  lastTouchAt = now;
   supabase
     .from('analytics_sessions')
     .update({ last_seen_at: new Date().toISOString() })
@@ -136,10 +193,7 @@ function sendHeartbeat(): void {
 export function trackPageView(page: string): void {
   const id = getSessionId();
   const userId = useSession.getState().userId;
-  supabase
-    .from('analytics_events')
-    .insert({ session_id: id, user_id: userId, event_name: 'page_view', page })
-    .then(undefined, () => {});
+  queueEvent({ session_id: id, user_id: userId ?? null, event_name: 'page_view', page, metadata: null });
   // A page view is also a sign of life — refresh last_seen_at without waiting for the next
   // heartbeat tick, so "Live Active Users" reacts promptly to real navigation.
   sendHeartbeat();
@@ -155,16 +209,13 @@ export function trackEvent(eventName: string, metadata?: Record<string, unknown>
   try {
     const id = getSessionId();
     const userId = useSession.getState().userId;
-    supabase
-      .from('analytics_events')
-      .insert({
-        session_id: id,
-        user_id: userId,
-        event_name: eventName,
-        page: page ?? (typeof window !== 'undefined' ? window.location.pathname : null),
-        metadata: metadata ?? null,
-      })
-      .then(undefined, () => {});
+    queueEvent({
+      session_id: id,
+      user_id: userId ?? null,
+      event_name: eventName,
+      page: page ?? (typeof window !== 'undefined' ? window.location.pathname : null),
+      metadata: metadata ?? null,
+    });
   } catch {
     /* tracking must never throw into the caller */
   }
