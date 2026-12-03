@@ -48,7 +48,7 @@ import { MASKED_CALL_NUMBER, MASKED_CALL_HINT_EN, MASKED_CALL_HINT_KN, MASKED_CA
 
 const ACTIVE = ['pending', 'confirmed', 'preparing', 'ready', 'out_for_delivery'];
 const POLL_MS = 30_000;
-const RIDER_POLL_MS = 25_000; // the rider app sends its location about every 25 s
+const RIDER_POLL_MS = 120_000; // the server keeps the rider's location at most once per 5 minutes
 const PAYMENT_POLL_MS = 20_000;
 // Sndmart's WhatsApp Business number: its bot answers with the order details and help options.
 const SUPPORT_BOT_WHATSAPP = '917899787976';

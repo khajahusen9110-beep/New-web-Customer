@@ -2157,6 +2157,8 @@ export async function updateAddress(id: string, fields: Partial<CustomerAddress>
 export async function deleteAddress(id: string) {
   const { error } = await supabase.from('customer_addresses').delete().eq('id', id);
   invalidateCache('addresses:');
+  // The server refuses to delete an address that a past order still points to.
+  if (error?.code === 'P0001') throw new Error("This address was used for an order, so it can't be deleted. You can edit it instead.");
   if (error) fail(error, 'Failed to delete address');
 }
 
