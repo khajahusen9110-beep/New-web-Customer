@@ -472,7 +472,7 @@ export interface LocalAd {
   image_url: string | null;
   video_url?: string | null;
   media_type?: 'image' | 'video';
-  placement: 'home' | 'food_bottom' | 'grocery_bottom' | 'all';
+  placement: 'home' | 'food_bottom' | 'grocery_bottom' | 'food_middle' | 'stores_home' | 'store_page' | 'all';
   ad_type: 'fixed' | 'clickable';
   link_type: 'website' | 'whatsapp' | 'call' | 'map' | null;
   link_value: string | null;

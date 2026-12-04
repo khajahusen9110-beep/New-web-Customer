@@ -6,7 +6,64 @@ import { supabase } from './supabase';
 import { useSession } from '../store/session';
 
 const SESSION_KEY = 'sndmart_analytics_session_id';
-const HEARTBEAT_MS = 60_000;
+/** Holds the session id once its row is in the database, so a page reload does not insert it again. */
+const SESSION_SAVED_KEY = 'sndmart_analytics_session_saved';
+// Server load: heartbeat every 3 min (was 1 min), a page view refreshes "last seen" at most once
+// a minute, and small events are sent together in one request.
+const HEARTBEAT_MS = 180_000;
+const TOUCH_MIN_GAP_MS = 60_000;
+const FLUSH_AFTER_MS = 20_000;
+const FLUSH_AT_COUNT = 15;
+/** Events that matter for money / funnel numbers go out at once (with anything queued before them). */
+const SEND_NOW = new Set([
+  'order_placed',
+  'payment_failed',
+  'payment_method_selected',
+  'checkout_started',
+  'registration_success',
+  'login_success',
+  'app_error',
+]);
+let lastTouchAt = 0;
+type EventRow = {
+  session_id: string;
+  user_id: string | null;
+  event_name: string;
+  page: string | null;
+  metadata: Record<string, unknown> | null;
+};
+let queue: EventRow[] = [];
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushEvents(): void {
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  if (!queue.length) return;
+  const batch = queue;
+  queue = [];
+  // Events point at their session row: send them only once it exists (they were rejected with
+  // HTTP 409 when sent while the session insert was still running or after it failed).
+  void ensureSession()
+    .then((ok) => {
+      if (!ok) return; // dropped quietly: analytics must never retry in a loop
+      return supabase
+        .from('analytics_events')
+        .insert(batch.length === 1 ? batch[0] : batch)
+        .then(undefined, () => {});
+    })
+    .catch(() => {});
+}
+
+function queueEvent(row: EventRow): void {
+  queue.push(row);
+  if (SEND_NOW.has(row.event_name) || queue.length >= FLUSH_AT_COUNT) {
+    flushEvents();
+  } else if (!flushTimer) {
+    flushTimer = setTimeout(flushEvents, FLUSH_AFTER_MS);
+  }
+}
 
 let sessionId: string | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -71,25 +128,34 @@ function trafficSource(): string | null {
   }
 }
 
-/** Call once near app bootstrap. Safe to call more than once — only initializes a session once. */
-// Resolves once the session row insert has settled (success or failure) — lets a caller that
-// needs the session to actually exist first (e.g. a trackEvent() that must not race the FK)
-// await it, without changing the fire-and-forget behavior for ordinary callers who ignore it.
-let sessionReady: Promise<void> = Promise.resolve();
+let sessionSaved = false;
+let sessionInsert: Promise<boolean> | null = null;
 
-export function initAnalyticsSession(): Promise<void> {
-  if (sessionStarted) return sessionReady;
-  sessionStarted = true;
+function sessionAlreadySaved(id: string): boolean {
+  if (sessionSaved) return true;
+  try {
+    sessionSaved = sessionStorage.getItem(SESSION_SAVED_KEY) === id;
+  } catch {
+    /* ignore */
+  }
+  return sessionSaved;
+}
+
+/**
+ * Makes sure this tab's session row exists: inserted once, never again after a page reload
+ * (that used to fail with a duplicate key, HTTP 409). A failed insert is tried again before the
+ * next send; a duplicate id means the row is already there.
+ *
+ * A plain insert, not .upsert(): with RLS SELECT restricted to admins, anon/authenticated
+ * callers can't satisfy the ON CONFLICT check an upsert needs.
+ */
+function ensureSession(): Promise<boolean> {
   const id = getSessionId();
+  if (sessionAlreadySaved(id)) return Promise.resolve(true);
+  if (sessionInsert) return sessionInsert;
   const { deviceType, browser, os } = parseDevice();
   const userId = useSession.getState().userId;
-
-  // A plain insert, not .upsert(): with RLS SELECT restricted to admins, anon/authenticated
-  // callers can't satisfy the ON CONFLICT check an upsert needs, so it always fails silently
-  // ("new row violates row-level security policy") and no session row is ever created. A
-  // duplicate id (rare — one per sessionStorage lifetime) just fails the primary key and is
-  // swallowed below, same as before, but a first-time insert now actually succeeds.
-  sessionReady = Promise.resolve(
+  sessionInsert = Promise.resolve(
     supabase
       .from('analytics_sessions')
       .insert({
@@ -105,9 +171,35 @@ export function initAnalyticsSession(): Promise<void> {
         last_seen_at: new Date().toISOString(),
       })
       .then(
-        () => undefined,
-        () => undefined
+        ({ error }) => !error || error.code === '23505',
+        () => false
       )
+  ).then((ok) => {
+    sessionInsert = null;
+    if (ok) {
+      sessionSaved = true;
+      lastTouchAt = Date.now();
+      try {
+        sessionStorage.setItem(SESSION_SAVED_KEY, id);
+      } catch {
+        /* ignore */
+      }
+    }
+    return ok;
+  });
+  return sessionInsert;
+}
+
+/** Call once near app bootstrap. Safe to call more than once — only initializes a session once. */
+// Resolves once the session row insert has settled (success or failure).
+let sessionReady: Promise<void> = Promise.resolve();
+
+export function initAnalyticsSession(): Promise<void> {
+  if (sessionStarted) return sessionReady;
+  sessionStarted = true;
+  sessionReady = ensureSession().then(
+    () => undefined,
+    () => undefined
   );
 
   if (heartbeatTimer) clearInterval(heartbeatTimer);
@@ -118,13 +210,18 @@ export function initAnalyticsSession(): Promise<void> {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') sendHeartbeat();
+    else flushEvents(); // tab hidden / closing: send what is queued
   });
+  window.addEventListener('pagehide', flushEvents);
 
   return sessionReady;
 }
 
 function sendHeartbeat(): void {
-  if (!sessionId) return;
+  if (!sessionId || !sessionSaved) return;
+  const now = Date.now();
+  if (now - lastTouchAt < TOUCH_MIN_GAP_MS) return;
+  lastTouchAt = now;
   supabase
     .from('analytics_sessions')
     .update({ last_seen_at: new Date().toISOString() })
@@ -136,10 +233,7 @@ function sendHeartbeat(): void {
 export function trackPageView(page: string): void {
   const id = getSessionId();
   const userId = useSession.getState().userId;
-  supabase
-    .from('analytics_events')
-    .insert({ session_id: id, user_id: userId, event_name: 'page_view', page })
-    .then(undefined, () => {});
+  queueEvent({ session_id: id, user_id: userId ?? null, event_name: 'page_view', page, metadata: null });
   // A page view is also a sign of life — refresh last_seen_at without waiting for the next
   // heartbeat tick, so "Live Active Users" reacts promptly to real navigation.
   sendHeartbeat();
@@ -155,16 +249,13 @@ export function trackEvent(eventName: string, metadata?: Record<string, unknown>
   try {
     const id = getSessionId();
     const userId = useSession.getState().userId;
-    supabase
-      .from('analytics_events')
-      .insert({
-        session_id: id,
-        user_id: userId,
-        event_name: eventName,
-        page: page ?? (typeof window !== 'undefined' ? window.location.pathname : null),
-        metadata: metadata ?? null,
-      })
-      .then(undefined, () => {});
+    queueEvent({
+      session_id: id,
+      user_id: userId ?? null,
+      event_name: eventName,
+      page: page ?? (typeof window !== 'undefined' ? window.location.pathname : null),
+      metadata: metadata ?? null,
+    });
   } catch {
     /* tracking must never throw into the caller */
   }

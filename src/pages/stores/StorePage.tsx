@@ -11,6 +11,7 @@ import { StoreRatingSection } from './RatingParts';
 import { StoreCallPill, StoreCatTiles, StoreHero, StoreInfo } from './StoreHead';
 import { CustomiseSheet, type CustomiseResult } from './CustomiseSheet';
 import { useSession } from '../../store/session';
+import { SponsoredSlot } from '../../components/LocalAdStrip';
 import type { CartItem } from '../../lib/types';
 
 const rupee = (n: number) => `₹${Number.isInteger(n) ? n : n.toFixed(2)}`;
@@ -104,6 +105,7 @@ export default function StorePage() {
       <div className="content-pad narrow stack">
         <StoreHero s={s} />
         <StoreInfo s={s} />
+        {!find && <SponsoredSlot cityId={cityId} placement="store_page" />}
 
         <StoreRatingSection storeId={s.id} />
 

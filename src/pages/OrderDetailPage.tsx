@@ -47,7 +47,8 @@ import { useSession } from '../store/session';
 import { MASKED_CALL_NUMBER, MASKED_CALL_HINT_EN, MASKED_CALL_HINT_KN, MASKED_CALL_CLOSED_EN, MASKED_CALL_CLOSED_KN, isOrderCallable } from '../lib/maskedCall';
 
 const ACTIVE = ['pending', 'confirmed', 'preparing', 'ready', 'out_for_delivery'];
-const POLL_MS = 18_000;
+const POLL_MS = 30_000;
+const RIDER_POLL_MS = 120_000; // the server keeps the rider's location at most once per 5 minutes
 const PAYMENT_POLL_MS = 20_000;
 // Sndmart's WhatsApp Business number: its bot answers with the order details and help options.
 const SUPPORT_BOT_WHATSAPP = '917899787976';
@@ -270,15 +271,25 @@ export default function OrderDetailPage() {
     [orderId],
   );
 
-  // Poll every 18s while the order is active.
+  // Poll while the order is active and the tab is visible; reload at once when the tab comes back.
   useEffect(() => {
     void load();
-    const t = setInterval(() => {
+    const isActiveNow = () => {
       const st = orderRef.current?.status?.toLowerCase();
-      if (st && !ACTIVE.includes(st)) return;
+      return !st || ACTIVE.includes(st);
+    };
+    const t = setInterval(() => {
+      if (document.visibilityState !== 'visible' || !isActiveNow()) return;
       void load(true);
     }, POLL_MS);
-    return () => clearInterval(t);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && isActiveNow()) void load(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [load]);
 
   // One-time per order: show the scratch-card reward if one was generated at checkout and
@@ -349,9 +360,10 @@ export default function OrderDetailPage() {
     if (!liveTracking || !partner?.id) return;
     const pid = partner.id;
     const t = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
       const p = await getDeliveryPartner(pid, orderId);
       if (p) setPartner(p);
-    }, POLL_MS);
+    }, RIDER_POLL_MS);
     return () => clearInterval(t);
   }, [liveTracking, partner?.id]);
 

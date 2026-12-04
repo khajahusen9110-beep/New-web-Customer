@@ -64,10 +64,19 @@ export function PromoProvider({ children }: { children: React.ReactNode }) {
     setState({ food, grocery, loaded: true });
   }, [cityId]);
 
+  // Every 5 min while the tab is visible (was every minute, even hidden), and right away when the
+  // customer comes back to the tab. The ribbon/countdown still hide themselves at ends_at.
   useEffect(() => {
     reload();
-    const t = setInterval(reload, 60000); // pick up admin changes / expiry within a minute
-    return () => clearInterval(t);
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') reload();
+    }, 5 * 60_000);
+    const onVisible = () => document.visibilityState === 'visible' && reload();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [reload]);
 
   return <Ctx.Provider value={state}>{children}</Ctx.Provider>;

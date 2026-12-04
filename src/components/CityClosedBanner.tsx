@@ -22,7 +22,7 @@ export function CityClosedBanner() {
         .then((fresh) => fresh && useSession.getState().setSelectedCity(fresh))
         .catch(() => undefined);
     };
-    const timer = setInterval(refresh, 60_000);
+    const timer = setInterval(refresh, 3 * 60_000);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       clearInterval(timer);

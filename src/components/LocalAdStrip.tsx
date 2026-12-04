@@ -1,6 +1,7 @@
+import { useEffect, useState } from 'react';
 import { MessageCircle, Phone, MapPinned, ExternalLink } from 'lucide-react';
 import type { LocalAd } from '../lib/types';
-import { openLocalAdLink } from '../lib/repository';
+import { getLocalAds, openLocalAdLink, type LocalAdPlacement } from '../lib/repository';
 import { fallbackToOriginal, imageSrcSet, resizedImage } from '../lib/images';
 
 // CTA button look + label per link type — WhatsApp gets its own green brand style,
@@ -58,4 +59,16 @@ export function LocalAdStrip({ ads }: { ads: LocalAd[] }) {
       })}
     </section>
   );
+}
+
+/** A sponsored ad slot that loads its own ads for a placement (food_middle, stores_home, store_page ...); shows nothing when there is none. */
+export function SponsoredSlot({ cityId, placement }: { cityId: string | null | undefined; placement: LocalAdPlacement }) {
+  const [ads, setAds] = useState<LocalAd[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    setAds([]);
+    if (cityId) void getLocalAds(cityId, placement).then((l) => !cancelled && setAds(l)).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [cityId, placement]);
+  return <LocalAdStrip ads={ads} />;
 }

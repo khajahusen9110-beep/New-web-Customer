@@ -476,6 +476,67 @@ export function getFoodHomeMeta(cityId: string, forceRefresh = false): Promise<F
   );
 }
 
+/** One dish photo per price tier (luxury / medium / low_budget), for the budget cards. Empty when none. */
+export function getTierPhotos(cityId: string, forceRefresh = false): Promise<Record<string, string>> {
+  return cached(
+    `tierPhotos:${cityId}`,
+    30 * 60_000,
+    async () => {
+      const { data, error } = await supabase.rpc('get_tier_photos', { p_city_id: cityId });
+      if (error || !Array.isArray(data)) return { value: {} as Record<string, string>, cache: false as const };
+      const out: Record<string, string> = {};
+      for (const r of data as { tier: string; image_url: string | null }[]) if (r.image_url) out[r.tier] = r.image_url;
+      return out;
+    },
+    forceRefresh,
+  );
+}
+
+export interface TodayDiscount {
+  productId: string;
+  vendorId: string;
+  vendorName: string;
+  name: string;
+  imageUrl: string | null;
+  price: number;
+  mrp: number;
+  discountPct: number;
+}
+
+/** "Today's Discounts": hotel dishes with 30%+ off, best discount first, at most 3 per hotel (the server decides). */
+export function getTodaysDiscounts(cityId: string, forceRefresh = false): Promise<TodayDiscount[]> {
+  return cached(
+    `todaysDiscounts:${cityId}`,
+    2 * 60_000,
+    async () => {
+      const { data, error } = await supabase.rpc('get_todays_discounts', { p_city_id: cityId });
+      if (error || !Array.isArray(data)) return { value: [] as TodayDiscount[], cache: false as const };
+      return (data as Record<string, unknown>[]).map(toTodayDiscount);
+    },
+    forceRefresh,
+  );
+}
+
+function toTodayDiscount(r: Record<string, unknown>): TodayDiscount {
+  return {
+    productId: String(r.product_id),
+    vendorId: String(r.vendor_id),
+    vendorName: String(r.vendor_name ?? ''),
+    name: String(r.name ?? ''),
+    imageUrl: (r.image_url as string | null) ?? null,
+    price: Number(r.price) || 0,
+    mrp: Number(r.mrp) || 0,
+    discountPct: Number(r.discount_pct) || 0,
+  };
+}
+
+/** "View all": every discounted dish (30%+ off) of every open hotel, best discount first (no per-hotel limit). */
+export async function getAllTodaysDiscounts(cityId: string): Promise<TodayDiscount[]> {
+  const { data, error } = await supabase.rpc('get_todays_discounts', { p_city_id: cityId, p_per_hotel: 100, p_limit: 300 });
+  if (error || !Array.isArray(data)) return [];
+  return (data as Record<string, unknown>[]).map(toTodayDiscount);
+}
+
 export interface TopHotel {
   vendor: Vendor;
   orders: number;
@@ -696,7 +757,9 @@ const LOCAL_AD_COLS =
   'id,city_id,advertiser_name,image_url,video_url,media_type,placement,ad_type,link_type,link_value,sort_order,starts_at,ends_at';
 const MAX_LOCAL_ADS = 5;
 
-const localAdsKey = (cityId: string, placement: 'home' | 'food_bottom' | 'grocery_bottom') => `localAds:${cityId}:${placement}`;
+export type LocalAdPlacement = 'home' | 'food_bottom' | 'grocery_bottom' | 'food_middle' | 'stores_home' | 'store_page';
+
+const localAdsKey = (cityId: string, placement: LocalAdPlacement) => `localAds:${cityId}:${placement}`;
 
 const liveLocalAds = (list: LocalAd[]) => {
   const now = Date.now();
@@ -704,7 +767,7 @@ const liveLocalAds = (list: LocalAd[]) => {
 };
 
 /** Last-seen local ads (instant first paint); fresh ones come from getLocalAds. */
-export const peekLocalAds = (cityId: string, placement: 'home' | 'food_bottom' | 'grocery_bottom') => {
+export const peekLocalAds = (cityId: string, placement: LocalAdPlacement) => {
   const seen = peek<LocalAd[]>(localAdsKey(cityId, placement));
   return seen ? liveLocalAds(seen) : null;
 };
@@ -715,7 +778,7 @@ export const peekLocalAds = (cityId: string, placement: 'home' | 'food_bottom' |
  */
 export async function getLocalAds(
   cityId: string,
-  placement: 'home' | 'food_bottom' | 'grocery_bottom',
+  placement: LocalAdPlacement,
   forceRefresh = false,
 ): Promise<LocalAd[]> {
   const list = await cached(
@@ -2094,6 +2157,8 @@ export async function updateAddress(id: string, fields: Partial<CustomerAddress>
 export async function deleteAddress(id: string) {
   const { error } = await supabase.from('customer_addresses').delete().eq('id', id);
   invalidateCache('addresses:');
+  // The server refuses to delete an address that a past order still points to.
+  if (error?.code === 'P0001') throw new Error("This address was used for an order, so it can't be deleted. You can edit it instead.");
   if (error) fail(error, 'Failed to delete address');
 }
 
