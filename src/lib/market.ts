@@ -36,11 +36,21 @@ const ERRORS: Record<string, string> = {
   LISTING_NOT_AVAILABLE: 'This listing is not available any more.',
   UNLOCK_PAYMENT_REQUIRED: 'A small unlock fee is needed to see this number. Please pay it in the Sndmart app (My offers).',
   MAX_COUNTERS: 'Too many counter offers. Please talk to the seller after accepting.',
+  UNLOCK_NOT_REQUIRED: 'No fee is needed. Open the phone number from My offers.',
+  OWN_LISTING: 'This is your own post.',
+  ALREADY_ACCEPTED: 'Your offer is already accepted. Open My offers to see the number.',
+  TOO_MANY_OFFERS: 'You already made 5 offers on this post. Wait for the seller to reply.',
+  OFFER_NOT_FOUND: 'This offer is not there any more.',
+  LISTING_NOT_ACTIVE: 'This post is not live, so you cannot do this now.',
+  LISTING_NOT_FOUND: 'This post is not there any more.',
+  BLOCKED: 'You cannot send an offer on this post.',
+  BAD_STARS: 'Pick 1 to 5 stars.',
 };
 
 function friendly(e: { message?: string; code?: string } | null, fallback: string): string {
   const msg = e?.message ?? '';
-  for (const k of Object.keys(ERRORS)) if (msg.includes(k)) return ERRORS[k];
+  // whole code only: BLOCKED must not catch SELLER_BLOCKED
+  for (const k of Object.keys(ERRORS)) if (new RegExp(`(^|[^A-Z_])${k}($|[^A-Z_])`).test(msg)) return ERRORS[k];
   if (e?.code === '23505' || msg.includes('duplicate key')) return 'You already did this.';
   if (msg && msg.length < 140 && !msg.includes('violates')) return msg;
   return fallback;
