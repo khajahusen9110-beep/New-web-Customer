@@ -9,6 +9,7 @@ export interface MarketListing {
   id: string; title: string; price: number; period: string; locality: string | null; categoryName: string;
   sellerName: string | null; sellerVerified: boolean; distanceKm: number | null; coverUrl: string | null;
   hasVideo: boolean; badges: string[]; needsConfirmation: boolean; status: string;
+  featured?: boolean; rating?: number | null; ratingCount?: number;
 }
 export interface MarketDetail {
   listing: MarketListing; description: string | null; deposit: number | null; sellerId: string; lat: number | null; lng: number | null;
@@ -87,6 +88,7 @@ export async function nearbyListings(p: {
     sellerVerified: o.seller_verified === true, distanceKm: o.distance_km == null ? null : num(o.distance_km),
     coverUrl: o.cover_path ? publicUrl(String(o.cover_bucket ?? 'mp-listing-media'), String(o.cover_path)) : null,
     hasVideo: o.has_video === true, badges: (o.badges as string[]) ?? [], needsConfirmation: o.needs_confirmation === true, status: 'live',
+    featured: o.featured === true, rating: o.seller_rating == null ? null : num(o.seller_rating), ratingCount: num(o.seller_rating_count),
   }));
 }
 
@@ -116,6 +118,7 @@ export async function getListingDetail(id: string): Promise<MarketDetail> {
     id: o.id, title: o.title ?? '', price: num(o.price), period: o.price_period ?? 'once', locality: o.locality ?? null,
     categoryName: o.mp_categories?.name_en ?? '', sellerName: o.seller_name ?? null, sellerVerified: o.seller_verified === true,
     distanceKm: null, coverUrl: photos[0] ?? null, hasVideo: !!vid, badges, needsConfirmation: o.needs_confirmation === true, status: o.status ?? 'live',
+    featured: !!o.featured_until && new Date(o.featured_until) > new Date(), rating: o.seller_rating == null ? null : num(o.seller_rating), ratingCount: num(o.seller_rating_count),
   };
   const attributes = Object.fromEntries(Object.entries((o.attributes ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)]));
   return {
@@ -163,6 +166,72 @@ export async function myOffers(userId: string): Promise<MarketOffer[]> {
     };
   });
 }
+
+// ----------------------------------------------------------------- favourites, alerts, blocks, ratings, translate
+
+export async function favoriteIds(): Promise<Set<string>> {
+  const { data } = await supabase.from('mp_favorites').select('listing_id').limit(500);
+  return new Set(((data ?? []) as { listing_id: string }[]).map((r) => r.listing_id));
+}
+export async function setFavorite(listingId: string, on: boolean) {
+  const { error } = on
+    ? await supabase.from('mp_favorites').insert({ listing_id: listingId })
+    : await supabase.from('mp_favorites').delete().eq('listing_id', listingId);
+  if (error && error.code !== '23505') throw new Error(friendly(error, 'Could not save.'));
+}
+export async function savedListings(): Promise<MarketListing[]> {
+  const { data, error } = await supabase.from('mp_favorites')
+    .select('created_at,mp_listings(id,title,price,price_period,locality,status,seller_name,seller_verified,needs_confirmation,featured_until,seller_rating,seller_rating_count,mp_categories(name_en),mp_listing_media(kind,storage_bucket,storage_path,sort_order))')
+    .order('created_at', { ascending: false }).limit(100);
+  if (error) throw new Error(friendly(error, 'Could not load your saved posts.'));
+  return ((data ?? []) as any[]).map((r) => (Array.isArray(r.mp_listings) ? r.mp_listings[0] : r.mp_listings)).filter(Boolean).map((o: any) => {
+    const cover = ((o.mp_listing_media ?? []) as any[]).filter((m) => m.kind === 'photo').sort((a, b) => num(a.sort_order) - num(b.sort_order))[0];
+    return {
+      id: o.id, title: o.title ?? '', price: num(o.price), period: o.price_period ?? 'once', locality: o.locality ?? null,
+      categoryName: o.mp_categories?.name_en ?? '', sellerName: o.seller_name ?? null, sellerVerified: o.seller_verified === true, distanceKm: null,
+      coverUrl: cover ? publicUrl(cover.storage_bucket, cover.storage_path) : null, hasVideo: false, badges: [], needsConfirmation: o.needs_confirmation === true,
+      status: o.status ?? 'live', featured: !!o.featured_until && new Date(o.featured_until) > new Date(),
+      rating: o.seller_rating == null ? null : num(o.seller_rating), ratingCount: num(o.seller_rating_count),
+    } as MarketListing;
+  });
+}
+
+export interface SavedSearch { id: string; label: string; query: string | null }
+export async function savedSearches(): Promise<SavedSearch[]> {
+  const { data } = await supabase.from('mp_saved_searches').select('id,label,query').order('created_at', { ascending: false }).limit(20);
+  return ((data ?? []) as any[]).map((r) => ({ id: r.id, label: r.label ?? r.query ?? 'Saved search', query: r.query ?? null }));
+}
+export async function saveSearch(cityId: string, categoryId: string | null, query: string, label: string) {
+  const { error } = await supabase.from('mp_saved_searches').insert({ city_id: cityId, category_id: categoryId, query: query.trim() || null, label: label || null });
+  if (error) throw new Error(error.message.includes('SAVED_LIMIT') ? 'You can keep 10 alerts. Remove one in Saved.' : friendly(error, 'Could not save the alert.'));
+}
+export async function deleteSavedSearch(id: string) { await supabase.from('mp_saved_searches').delete().eq('id', id); }
+
+export async function reportSeller(sellerId: string, reason: string, note: string) {
+  const { error } = await supabase.from('mp_seller_reports').insert({ seller_id: sellerId, reason, note: note.trim() || null });
+  if (error) throw new Error(friendly(error, 'Could not send the report.'));
+}
+export async function blockSeller(sellerId: string) {
+  const { error } = await supabase.from('mp_user_blocks').insert({ blocked_id: sellerId });
+  if (error && error.code !== '23505') throw new Error(friendly(error, 'Could not block this seller.'));
+}
+export const rateSeller = (offerId: string, stars: number, comment: string) =>
+  call('mp_rate_seller', { p_offer_id: offerId, p_stars: stars, p_comment: comment.trim() || null }, 'Could not save your rating.');
+
+/** Counted once per person (or browser) per day by the server. Never shows an error. */
+export function trackView(listingId: string) {
+  let device = '';
+  try { device = localStorage.getItem('mk_device') || ''; if (!device) { device = crypto.randomUUID(); localStorage.setItem('mk_device', device); } } catch { /* private mode */ }
+  void supabase.rpc('mp_track_view', { p_listing_id: listingId, p_device: device || null }).then(() => undefined, () => undefined);
+}
+
+export async function translateListing(title: string, description: string | null, target: 'kn' | 'en'): Promise<{ title: string; description: string | null }> {
+  const { data, error } = await supabase.functions.invoke('market-ai', { body: { action: 'translate', title, description, target } });
+  if (error || !data?.title) throw new Error('Could not translate right now.');
+  return { title: String(data.title), description: data.description ? String(data.description) : null };
+}
+export const isKannada = (s: string) => /[\u0C80-\u0CFF]/.test(s);
+export const ratingLabel = (avg: number | null | undefined, n: number | undefined) => (avg == null || !n ? null : `★ ${avg.toFixed(1)} (${n})`);
 
 export const rupeesText = (v: number, period = 'once') =>
   `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}${period === 'month' ? '/month' : period === 'day' ? '/day' : ''}`;

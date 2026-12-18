@@ -47,6 +47,7 @@ const HelperPage = lazy(() => import('./pages/HelperPage'));
 const MarketPage = lazy(() => import('./pages/market/MarketPage'));
 const MarketListingPage = lazy(() => import('./pages/market/MarketListingPage'));
 const MarketOffersPage = lazy(() => import('./pages/market/MarketOffersPage'));
+const MarketSavedPage = lazy(() => import('./pages/market/MarketSavedPage'));
 const StoresPage = lazy(() => import('./pages/stores/StoresPage'));
 const StoreCategoryPage = lazy(() => import('./pages/stores/StoreCategoryPage'));
 const StorePage = lazy(() => import('./pages/stores/StorePage'));
@@ -339,6 +340,7 @@ export default function App() {
             <Route path="/helper" element={<HelperPage />} />
             <Route path="/market" element={<MarketPage />} />
             <Route path="/market/offers" element={<MarketOffersPage />} />
+            <Route path="/market/saved" element={<MarketSavedPage />} />
             <Route path="/market/:id" element={<MarketListingPage />} />
             <Route path="/stores/c/:categoryId" element={<StoreCategoryPage />} />
             <Route path="/stores/s/:storeId" element={<StorePage />} />

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Briefcase, Home, Play, Search, Smartphone } from 'lucide-react';
+import { Briefcase, Heart, Home, Play, Search, Smartphone } from 'lucide-react';
 import { useSession } from '../../store/session';
-import { EmptyState, ErrorCard, ListSkeleton, PageHeader } from '../../components/ui';
+import { EmptyState, ErrorCard, ListSkeleton, PageHeader, toast } from '../../components/ui';
+import { errorMessage } from '../../lib/utils';
 import { BadgeRow, GoldKey, RadarTag, SafetyTicker, TrustTemp } from '../../components/MarketBits';
 import {
-  getCategoryCounts, getMarketCategories, getMarketSettings, nearbyListings, rupeesText, trustTemperature,
+  favoriteIds, getCategoryCounts, getMarketCategories, getMarketSettings, nearbyListings, ratingLabel, rupeesText, saveSearch, setFavorite, trustTemperature,
   type MarketCategory, type MarketListing,
 } from '../../lib/market';
 
@@ -29,6 +30,18 @@ export default function MarketPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const userId = useSession((s) => s.userId);
+  const [favs, setFavs] = useState<Set<string>>(new Set());
+  useEffect(() => { if (userId) void favoriteIds().then(setFavs); else setFavs(new Set()); }, [userId]);
+  const toggleFav = async (id: string) => {
+    if (!userId) { toast('Please log in first.'); navigate('/auth'); return; }
+    const on = !favs.has(id);
+    setFavs((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+    try { await setFavorite(id, on); } catch (e) {
+      setFavs((s) => { const n = new Set(s); if (on) n.delete(id); else n.add(id); return n; });
+      toast(errorMessage(e, 'Could not save.'));
+    }
+  };
 
   useEffect(() => {
     if (!cityId) return;
@@ -75,7 +88,7 @@ export default function MarketPage() {
 
   return (
     <div className="mk-page">
-      <PageHeader title="Marketplace" actions={<button className="mk-link" onClick={() => navigate('/market/offers')}>My offers</button>} />
+      <PageHeader title="Marketplace" actions={<span><button className="mk-link" onClick={() => navigate('/market/saved')}>♥ Saved</button> <button className="mk-link" onClick={() => navigate('/market/offers')}>My offers</button></span>} />
       {enabled === false ? (
         <div className="content-pad narrow">
           <EmptyState icon={<Home size={32} />} title="Marketplace is coming soon" text={`Houses for rent and local jobs in ${city?.name ?? 'your city'}, from people you can trust. It opens here very soon.`} />
@@ -105,6 +118,15 @@ export default function MarketPage() {
           {quickWords.length > 0 && (
             <div className="mk-chips">{quickWords.map((w) => <button key={w} className={quick === w ? 'on' : ''} onClick={() => setQuick(quick === w ? null : w)}>{w}</button>)}</div>
           )}
+          {filtering && cityId && (
+            <div className="mk-chips">
+              <button onClick={() => {
+                if (!userId) { toast('Please log in first.'); navigate('/auth'); return; }
+                const label = [cats.find((c) => c.id === catId)?.name, search].filter(Boolean).join(' · ');
+                saveSearch(cityId, catId, search, label).then(() => toast('Done. We will notify you when a new post matches.')).catch((e) => toast(errorMessage(e, 'Could not save the alert.')));
+              }}>🔔 Alert me</button>
+            </div>
+          )}
           {showTop && (
             <>
               <div className="mk-head">
@@ -112,7 +134,7 @@ export default function MarketPage() {
                 <button className="mk-link" onClick={() => setShowAll(true)}>View all</button>
               </div>
               <div className="mk-toprow">
-                {top.map((l) => <div key={l.id} className="mk-topcard"><ListingCard l={l} onOpen={() => navigate(`/market/${l.id}`)} /></div>)}
+                {top.map((l) => <div key={l.id} className="mk-topcard"><ListingCard l={l} fav={favs.has(l.id)} onFav={() => void toggleFav(l.id)} onOpen={() => navigate(`/market/${l.id}`)} /></div>)}
               </div>
               <div className="mk-splash"><span>🔑</span><span><b>Have a house to rent or a job to give?</b><small>Post it free in 2 minutes in the Sndmart Android app</small></span></div>
             </>
@@ -130,7 +152,7 @@ export default function MarketPage() {
           {error ? <ErrorCard message={error} onRetry={() => setTick(tick + 1)} />
             : loading ? <ListSkeleton count={3} height={250} />
             : items.length === 0 ? <EmptyState icon={<Search size={30} />} title="Nothing here yet" text="Be the first to post! Posting is done in the Sndmart Android app." />
-            : rest.map((l) => <ListingCard key={l.id} l={l} onOpen={() => navigate(`/market/${l.id}`)} />)}
+            : rest.map((l) => <ListingCard key={l.id} l={l} fav={favs.has(l.id)} onFav={() => void toggleFav(l.id)} onOpen={() => navigate(`/market/${l.id}`)} />)}
           <div className="mk-sell">
             <p><b>Want to sell, rent out or hire?</b><br />Posting needs a live selfie video and your location, so it is done in the Sndmart Android app.</p>
           </div>
@@ -140,11 +162,13 @@ export default function MarketPage() {
   );
 }
 
-function ListingCard({ l, onOpen }: { l: MarketListing; onOpen: () => void }) {
+export function ListingCard({ l, onOpen, fav, onFav }: { l: MarketListing; onOpen: () => void; fav?: boolean; onFav?: () => void }) {
   return (
     <article className="mk-card" onClick={onOpen} role="link" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
       <div className="mk-photo" style={l.coverUrl ? { backgroundImage: `url(${l.coverUrl})` } : undefined}>
         {l.sellerVerified && <RadarTag />}
+        {l.featured && <span className="mk-featured">⭐ Featured</span>}
+        {onFav && <button className="mk-heart" aria-label={fav ? 'Remove from saved' : 'Save'} aria-pressed={fav} onClick={(e) => { e.stopPropagation(); onFav(); }}><Heart size={18} fill={fav ? '#e11d48' : 'none'} color={fav ? '#e11d48' : '#fff'} /></button>}
         {l.distanceKm != null && <span className="mk-km">📍 {l.distanceKm} km</span>}
         {l.hasVideo && <span className="mk-play" aria-label="Has video"><Play size={18} fill="#fff" /></span>}
         <b className="mk-price">{rupeesText(l.price, l.period)}</b>
@@ -152,7 +176,7 @@ function ListingCard({ l, onOpen }: { l: MarketListing; onOpen: () => void }) {
       <div className="mk-body">
         <h4>{l.title}</h4>
         <p className="muted small">{[l.locality, l.categoryName].filter(Boolean).join(' · ')}</p>
-        <div className="mk-row"><span>{(l.sellerName ?? 'Seller') + (l.sellerVerified ? ' ✓' : '')}</span><TrustTemp listing={l} /></div>
+        <div className="mk-row"><span>{(l.sellerName ?? 'Seller') + (l.sellerVerified ? ' ✓' : '')} {ratingLabel(l.rating, l.ratingCount) && <b className="mk-rate">{ratingLabel(l.rating, l.ratingCount)}</b>}</span><TrustTemp listing={l} /></div>
         <BadgeRow badges={l.badges} />
         <GoldKey onClick={onOpen} />
       </div>

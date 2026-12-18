@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSession } from '../../store/session';
 import { EmptyState, ErrorCard, ListSkeleton, PageHeader, toast } from '../../components/ui';
-import { getContact, myOffers, respondOffer, rupeesText, withdrawOffer, type MarketOffer } from '../../lib/market';
+import { getContact, myOffers, rateSeller, respondOffer, rupeesText, withdrawOffer, type MarketOffer } from '../../lib/market';
 import { errorMessage } from '../../lib/utils';
 import { SafetySheet } from '../../components/MarketBits';
 import { Handshake } from 'lucide-react';
@@ -19,6 +19,7 @@ export default function MarketOffersPage() {
   const [contacts, setContacts] = useState<Record<string, { phone: string | null; whatsapp: string | null }>>({});
   const [counter, setCounter] = useState<{ id: string; value: string } | null>(null);
   const [safetyFor, setSafetyFor] = useState<string | null>(null);
+  const [rating, setRating] = useState<{ id: string; stars: number; note: string } | null>(null);
 
   const load = useCallback(() => {
     if (!userId) { navigate('/auth'); return; }
@@ -60,6 +61,16 @@ export default function MarketOffersPage() {
                     {!contacts[o.id].phone && !contacts[o.id].whatsapp && <p className="muted small">No contact number was shared.</p>}
                   </div>
                 : <button className="mk-gold" onClick={() => setSafetyFor(o.id)}><span>🔑</span><span><b>Show phone number</b><small>Please read the safety words first</small></span></button>)}
+              {o.status === 'accepted' && !o.sellerSide && (rating?.id === o.id
+                ? <div className="mk-box">
+                    <div>{[1, 2, 3, 4, 5].map((n) => <button key={n} className="mk-star" aria-label={`${n} stars`} onClick={() => setRating({ ...rating, stars: n })}>{n <= rating.stars ? '★' : '☆'}</button>)}</div>
+                    <input className="mk-input" maxLength={300} placeholder="Comment (optional)" value={rating.note} onChange={(e) => setRating({ ...rating, note: e.target.value })} />
+                    <div className="mk-actions">
+                      <button className="btn btn-primary" onClick={() => void run(() => rateSeller(o.id, rating.stars, rating.note), 'Thank you for rating.').then(() => setRating(null))}>Submit</button>
+                      <button className="btn" onClick={() => setRating(null)}>Cancel</button>
+                    </div>
+                  </div>
+                : <button className="mk-link" onClick={() => setRating({ id: o.id, stars: 5, note: '' })}>★ Rate this seller</button>)}
               {counter?.id === o.id && (
                 <div className="mk-actions">
                   <input className="mk-input" inputMode="numeric" placeholder="Counter amount (₹)" value={counter.value} onChange={(e) => setCounter({ id: o.id, value: e.target.value.replace(/\D/g, '').slice(0, 9) })} />
