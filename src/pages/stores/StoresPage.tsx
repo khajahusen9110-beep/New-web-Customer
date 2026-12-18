@@ -13,6 +13,7 @@ import {
   type Loc, type StoreCardInfo, type StoreListItem, type StoreProductHit, type StoreSort, type StoresConfig,
 } from '../../lib/stores';
 import { getHelperConfig } from '../../lib/helper';
+import { useMarketOn } from '../../lib/market';
 import { StoreCard, StoreProductRow } from './parts';
 import { SponsoredSlot } from '../../components/LocalAdStrip';
 
@@ -44,6 +45,7 @@ export default function StoresPage() {
   const [searching, setSearching] = useState(false);
 
   const [helperOn, setHelperOn] = useState(false);
+  const marketOn = useMarketOn(city?.id ?? null);
   const [cardInfo, setCardInfo] = useState<Record<string, StoreCardInfo>>({});
   const [menuOpen, openMenu, closeMenu] = useOpen();
   const [allCats, setAllCats] = useState(false);
@@ -145,7 +147,7 @@ export default function StoresPage() {
           { label: 'Chat on WhatsApp', onClick: openSupportWhatsApp },
         ]}
       />
-      <HomeModeTabs foodSelected={false} helperOn={helperOn} onGrocery={() => undefined} onFood={() => navigate('/?mode=hotels')} onHelper={() => navigate('/helper')} />
+      <HomeModeTabs foodSelected={false} helperOn={helperOn} marketOn={marketOn} onMarket={() => navigate('/market')} onGrocery={() => undefined} onFood={() => navigate('/?mode=hotels')} onHelper={() => navigate('/helper')} />
       <HomePillSearch
         value={text}
         onChange={(v) => { setText(v); if (!v) setParams(catId ? { c: catId } : {}, { replace: true }); }}

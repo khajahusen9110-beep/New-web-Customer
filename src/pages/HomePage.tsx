@@ -115,6 +115,7 @@ import { shouldShowRatingPopup, useSession } from '../store/session';
 import { cartCount, useCart } from '../store/cart';
 import { trackEvent } from '../lib/analytics';
 import { getHelperConfig } from '../lib/helper';
+import { useMarketOn } from '../lib/market';
 import { getStoresConfig, type StoresConfig } from '../lib/stores';
 import { useBannerImages } from '../lib/theme';
 
@@ -851,6 +852,7 @@ export default function HomePage() {
   const [foodMeta, setFoodMeta] = useState<FoodHomeMeta | null>(null);
   // Third section: shown only where the City Admin has switched Quick Helper on.
   const [helperOn, setHelperOn] = useState(false);
+  const marketOn = useMarketOn(cityId);
   useEffect(() => {
     if (!cityId) return;
     let cancelled = false;
@@ -1500,6 +1502,8 @@ export default function HomePage() {
       <HomeModeTabs
         foodSelected={isHotels}
         helperOn={helperOn}
+        marketOn={marketOn}
+        onMarket={() => navigate('/market')}
         groceryEnabled={serviceMode !== 'food_only'}
         foodEnabled={serviceMode !== 'grocery_only'}
         onGrocery={() => (storesReplaceGrocery ? navigate('/stores') : setMode('grocery'))}
