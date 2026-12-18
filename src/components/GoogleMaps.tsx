@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { googleLib } from '../lib/googleMaps';
 import type { LatLng } from './MapView';
 
@@ -166,6 +166,93 @@ export function GoogleTrackingMap({
   }, []);
 
   useEffect(sync, [rider, destination, riderLabel, destinationLabel]);
+
+  return <div className="map-box" style={{ height }} ref={el} />;
+}
+
+/** Marketplace city map on Google Maps: every post as a price bubble. Same props as the OpenStreetMap version. */
+export function GoogleMarketPinsMap({
+  pins,
+  center,
+  selected,
+  onSelect,
+  height = 320,
+}: {
+  pins: { id: string; lat: number; lng: number; label: string; title: string; featured: boolean }[];
+  center: LatLng;
+  selected: string | null;
+  onSelect: (id: string) => void;
+  height?: number;
+}) {
+  const el = useRef<HTMLDivElement | null>(null);
+  const map = useRef<google.maps.Map | null>(null);
+  const markers = useRef<google.maps.Marker[]>([]);
+  const fitted = useRef('');
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  const centerRef = useRef(center);
+  centerRef.current = center;
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const [{ Map }] = await Promise.all([googleLib<MapsLib>('maps'), googleLib<MarkerLib>('marker')]);
+      if (cancelled || !el.current) return;
+      map.current = new Map(el.current, { ...BASE_OPTIONS, center: toLiteral(centerRef.current), zoom: 14 });
+      setReady(true);
+    })().catch(() => {
+      /* provider switches to OpenStreetMap */
+    });
+    return () => {
+      cancelled = true;
+      markers.current.forEach((m) => m.setMap(null));
+      markers.current = [];
+      map.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !m) return;
+    markers.current.forEach((x) => x.setMap(null));
+    markers.current = pins.map((p) => {
+      const on = p.id === selected;
+      const w = Math.max(48, Math.round(p.label.length * 7.4 + 18));
+      const marker = new google.maps.Marker({
+        map: m,
+        position: { lat: p.lat, lng: p.lng },
+        title: `${p.title}, ${p.label}`,
+        zIndex: on ? 1000 : p.featured ? 500 : 1,
+        // a bubble with a small tail; the tip (0,0) is the place
+        icon: {
+          path: `M ${-w / 2} -30 L ${w / 2} -30 L ${w / 2} -7 L 5 -7 L 0 0 L -5 -7 L ${-w / 2} -7 Z`,
+          fillColor: on ? '#140f2e' : p.featured ? '#ffc233' : '#6236d9',
+          fillOpacity: 1,
+          strokeColor: '#ffffff',
+          strokeWeight: 1.5,
+          scale: 1,
+          labelOrigin: new google.maps.Point(0, -18),
+        },
+        label: { text: p.label, color: p.featured && !on ? '#3b2300' : '#ffffff', fontSize: '12px', fontWeight: '800' },
+      });
+      marker.addListener('click', () => onSelectRef.current(p.id));
+      return marker;
+    });
+    // fit the map to the pins once per set of pins (not again when one is picked)
+    const key = pins.map((p) => p.id).join(',');
+    if (key !== fitted.current) {
+      fitted.current = key;
+      if (pins.length > 1) {
+        const b = new google.maps.LatLngBounds();
+        pins.forEach((p) => b.extend({ lat: p.lat, lng: p.lng }));
+        m.fitBounds(b, { top: 44, left: 40, right: 40, bottom: 16 });
+      } else if (pins.length === 1) {
+        m.setCenter({ lat: pins[0].lat, lng: pins[0].lng });
+        m.setZoom(15);
+      }
+    }
+  }, [ready, pins, selected]);
 
   return <div className="map-box" style={{ height }} ref={el} />;
 }

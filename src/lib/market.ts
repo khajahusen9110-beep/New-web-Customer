@@ -3,17 +3,23 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 
-export interface MarketSettings { enabled: boolean; bannerTitle: string | null; bannerSubtitle: string | null }
+export interface MarketSettings {
+  enabled: boolean; bannerTitle: string | null; bannerSubtitle: string | null;
+  /** A seller can pay boostPrice to show a post at the top for boostDays days (set by the City Admin). */
+  boostEnabled: boolean; boostPrice: number; boostDays: number;
+}
 export interface MarketCategory { id: string; parentId: string | null; name: string; kind: string; imageUrl: string | null }
 export interface MarketListing {
   id: string; title: string; price: number; period: string; locality: string | null; categoryName: string;
   sellerName: string | null; sellerVerified: boolean; distanceKm: number | null; coverUrl: string | null;
   hasVideo: boolean; badges: string[]; needsConfirmation: boolean; status: string;
   featured?: boolean; rating?: number | null; ratingCount?: number;
+  /** Where the post is (for the city map). */
+  lat?: number | null; lng?: number | null; condition?: string | null;
 }
 export interface MarketDetail {
   listing: MarketListing; description: string | null; deposit: number | null; sellerId: string; lat: number | null; lng: number | null;
-  attributes: Record<string, string>; photos: string[]; videoUrl: string | null; history: string[];
+  attributes: Record<string, string>; photos: string[]; videoUrl: string | null; history: string[]; condition: string | null;
   /** The details with their labels, in the order of the category's questions. */
   facts: { key: string; label: string; value: string }[];
 }
@@ -62,11 +68,15 @@ const publicUrl = (bucket: string, path: string) => supabase.storage.from(bucket
 const num = (v: unknown, d = 0) => (typeof v === 'number' ? v : Number(v ?? d) || d);
 
 export async function getMarketSettings(cityId: string): Promise<MarketSettings> {
-  // works before the "home & unlock" SQL has run (then there is no banner text)
-  let res = await supabase.from('mp_settings').select('marketplace_enabled,banner_title,banner_subtitle').eq('city_id', cityId).maybeSingle();
+  // works before the "growth" SQL (no boost columns) and the "home & unlock" SQL (no banner text) have run
+  let res = await supabase.from('mp_settings').select('marketplace_enabled,banner_title,banner_subtitle,boost_enabled,boost_price,boost_days').eq('city_id', cityId).maybeSingle();
+  if (res.error) res = (await supabase.from('mp_settings').select('marketplace_enabled,banner_title,banner_subtitle').eq('city_id', cityId).maybeSingle()) as typeof res;
   if (res.error) res = (await supabase.from('mp_settings').select('marketplace_enabled').eq('city_id', cityId).maybeSingle()) as typeof res;
   const d = res.data as Record<string, unknown> | null;
-  return { enabled: d?.marketplace_enabled === true, bannerTitle: (d?.banner_title as string) || null, bannerSubtitle: (d?.banner_subtitle as string) || null };
+  return {
+    enabled: d?.marketplace_enabled === true, bannerTitle: (d?.banner_title as string) || null, bannerSubtitle: (d?.banner_subtitle as string) || null,
+    boostEnabled: d?.boost_enabled === true, boostPrice: num(d?.boost_price), boostDays: num(d?.boost_days, 7) || 7,
+  };
 }
 
 /** category id -> live posts (a main category counts its sub categories). null if the server does not have it yet: then nothing is hidden. */
@@ -101,6 +111,7 @@ export async function nearbyListings(p: {
     coverUrl: o.cover_path ? publicUrl(String(o.cover_bucket ?? 'mp-listing-media'), String(o.cover_path)) : null,
     hasVideo: o.has_video === true, badges: (o.badges as string[]) ?? [], needsConfirmation: o.needs_confirmation === true, status: 'live',
     featured: o.featured === true, rating: o.seller_rating == null ? null : num(o.seller_rating), ratingCount: num(o.seller_rating_count),
+    lat: o.lat == null ? null : num(o.lat), lng: o.lng == null ? null : num(o.lng), condition: (o.condition as string) ?? null,
   }));
 }
 
@@ -159,7 +170,7 @@ export async function getListingDetail(id: string): Promise<MarketDetail> {
     .map(([k, v]) => ({ key: k, label: questions.find((q) => q.key === k)?.label_en || attrLabel(k), value: attrValue(k, v) }));
   return {
     listing, description: o.description ?? null, deposit: o.deposit == null ? null : num(o.deposit), sellerId: o.seller_id, lat: o.lat == null ? null : num(o.lat), lng: o.lng == null ? null : num(o.lng), attributes,
-    photos, videoUrl: vid ? publicUrl(vid.storage_bucket, vid.storage_path) : null, history, facts,
+    photos, videoUrl: vid ? publicUrl(vid.storage_bucket, vid.storage_path) : null, history, facts, condition: o.condition ?? null,
   };
 }
 
@@ -299,4 +310,70 @@ export function useMarketOn(cityId: string | null | undefined): boolean {
     return () => { cancelled = true; };
   }, [cityId]);
   return on;
+}
+
+// ----------------------------------------------------------------- seller dashboard + boost (same server as the app)
+
+export interface MarketStat {
+  listingId: string; title: string; status: string; price: number; featured: boolean;
+  viewsTotal: number; views7d: number; favourites: number; offers: number; offersPending: number;
+}
+
+/** The logged-in seller's posts with views (all time and 7 days), saves and offers. Counted by the server. */
+export async function sellerStats(): Promise<MarketStat[]> {
+  const { data, error } = await supabase.rpc('mp_seller_stats');
+  if (error) throw new Error(friendly(error, 'Could not load your dashboard.'));
+  const now = Date.now();
+  return ((data ?? []) as Record<string, unknown>[]).map((o) => ({
+    listingId: String(o.listing_id), title: String(o.title ?? ''), status: String(o.status ?? ''), price: num(o.price),
+    featured: !!o.featured_until && new Date(String(o.featured_until)).getTime() > now,
+    viewsTotal: num(o.views_total), views7d: num(o.views_7d), favourites: num(o.favourites), offers: num(o.offers_total), offersPending: num(o.offers_pending),
+  }));
+}
+
+async function payCall<T>(body: Record<string, unknown>, fallback: string): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('market-payment', { body });
+  if (error) {
+    // the function answers with a plain message; read it when there is one
+    let msg = fallback;
+    try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) msg = String(j.error); } catch { /* keep the default */ }
+    throw new Error(msg);
+  }
+  if (data?.error) throw new Error(String(data.error));
+  return data as T;
+}
+
+/** Razorpay order to feature one live post. The amount and the days come from the City Admin settings, never from here. */
+export async function createBoostOrder(listingId: string): Promise<{ keyId: string; amount: number; currency: string; razorpayOrderId: string }> {
+  const d = await payCall<{ key_id: string; amount: number; currency: string; razorpay_order_id: string }>({ action: 'create', kind: 'boost', listing_id: listingId }, 'Could not start payment.');
+  return { keyId: d.key_id, amount: d.amount, currency: d.currency || 'INR', razorpayOrderId: d.razorpay_order_id };
+}
+export async function verifyBoost(listingId: string, orderId: string, paymentId: string, signature: string): Promise<void> {
+  await payCall({ action: 'verify', kind: 'boost', listing_id: listingId, razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature }, 'Could not confirm the payment.');
+}
+/** Asks the server to check with Razorpay (a payment that went through but was never reported). Never throws. */
+export async function syncBoost(listingId: string): Promise<void> {
+  try { await payCall({ action: 'sync', kind: 'boost', listing_id: listingId }, 'sync'); } catch { /* the next try checks again */ }
+}
+
+/** "Live", "Being checked"... for a seller's own post. */
+export function statusText(status: string): { text: string; tone: 'ok' | 'warn' | 'bad' | 'plain' } {
+  switch (status) {
+    case 'live': return { text: 'Live', tone: 'ok' };
+    case 'pending_review': return { text: 'Being checked', tone: 'warn' };
+    case 'sold': return { text: 'Sold', tone: 'plain' };
+    case 'hidden': return { text: 'Hidden', tone: 'bad' };
+    case 'rejected': return { text: 'Rejected', tone: 'bad' };
+    case 'expired': return { text: 'Expired', tone: 'plain' };
+    case 'draft': return { text: 'Not posted yet', tone: 'plain' };
+    default: return { text: status, tone: 'plain' };
+  }
+}
+
+/** Distance between two points in km (straight line), for the compare table. */
+export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const r = 6371, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * r * Math.asin(Math.sqrt(h)) * 10) / 10;
 }

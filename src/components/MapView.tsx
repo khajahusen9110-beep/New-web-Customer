@@ -8,9 +8,12 @@ const GooglePin = lazy(() => import('./GoogleMaps').then((m) => ({ default: m.Go
 const GoogleTracking = lazy(() => import('./GoogleMaps').then((m) => ({ default: m.GoogleTrackingMap })));
 const LeafletPin = lazy(() => import('./LeafletMaps').then((m) => ({ default: m.PinPickerMap })));
 const LeafletTracking = lazy(() => import('./LeafletMaps').then((m) => ({ default: m.TrackingMap })));
+const GoogleMarket = lazy(() => import('./GoogleMaps').then((m) => ({ default: m.GoogleMarketPinsMap })));
+const LeafletMarket = lazy(() => import('./LeafletMaps').then((m) => ({ default: m.MarketPinsMap })));
 
 type PinProps = ComponentProps<typeof GooglePin>;
 type TrackingProps = ComponentProps<typeof GoogleTracking>;
+type MarketProps = ComponentProps<typeof GoogleMarket>;
 
 const Placeholder = ({ height }: { height?: number }) => <div className="map-box" style={{ height: height ?? 270 }} />;
 
@@ -30,6 +33,16 @@ export function TrackingMap(props: TrackingProps) {
   return (
     <Suspense fallback={<Placeholder height={props.height ?? 220} />}>
       {provider === 'google' ? <GoogleTracking {...props} /> : <LeafletTracking {...props} />}
+    </Suspense>
+  );
+}
+
+/** Marketplace city map with a price bubble per post: Google Maps when configured, otherwise OpenStreetMap. */
+export function MarketPinsMap(props: MarketProps) {
+  const provider = useMapsProvider();
+  return (
+    <Suspense fallback={<Placeholder height={props.height ?? 320} />}>
+      {provider === 'google' ? <GoogleMarket {...props} /> : <LeafletMarket {...props} />}
     </Suspense>
   );
 }

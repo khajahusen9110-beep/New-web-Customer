@@ -49,6 +49,8 @@ export async function openUpiCheckout(p: {
   orderNumber: string;
   phone?: string | null;
   email?: string | null;
+  /** Text under "Sndmart" on the payment screen. Default: "Order <orderNumber>". */
+  description?: string;
 }): Promise<RazorpayResult> {
   await loadCheckoutScript();
   const Razorpay = window.Razorpay;
@@ -72,7 +74,7 @@ export async function openUpiCheckout(p: {
       currency: p.order.currency || 'INR',
       order_id: p.order.razorpayOrderId,
       name: 'Sndmart',
-      description: `Order ${p.orderNumber}`,
+      description: p.description ?? `Order ${p.orderNumber}`,
       method: { upi: true, card: false, netbanking: false, wallet: false, paylater: false },
       prefill,
       theme: { color: '#6750A4' },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Heart, Play, Share2 } from 'lucide-react';
+import { Heart, Play, Share2, Smartphone } from 'lucide-react';
 import { useSession } from '../../store/session';
 import { ErrorCard, ListSkeleton, PageHeader, toast } from '../../components/ui';
 import { BadgeRow, GoldKey, RadarTag, SafetySheet, TrustTemp } from '../../components/MarketBits';
@@ -19,6 +19,12 @@ const SELLER_REASONS: [string, string][] = [
   ['scam', 'Asked me for money or advance'], ['fake', 'Fake or not real seller'], ['abusive', 'Rude or abusive'],
   ['wrong_info', 'Posts wrong information'], ['other', 'Other'],
 ];
+
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=in.sndmart.app';
+const isAndroid = () => typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+// Chrome on Android opens sndmart://market/<id> in the Sndmart app; without the app (or with an old one) it goes to the Play Store.
+const appLink = (id: string) =>
+  `intent://market/${id}#Intent;scheme=sndmart;package=in.sndmart.app;S.browser_fallback_url=${encodeURIComponent(PLAY_STORE_URL)};end`;
 
 export default function MarketListingPage() {
   const { id = '' } = useParams();
@@ -119,6 +125,7 @@ export default function MarketListingPage() {
             <div className="mk-actionrow">
               {d.listing.featured && <span className="mk-featured">⭐ Featured</span>}
               <button className="mk-link" onClick={() => void share()}><Share2 size={16} /> Share</button>
+              {isAndroid() && <a className="mk-link" href={appLink(d.listing.id)}><Smartphone size={16} /> Open in app</a>}
               {!mine && <button className="mk-link" onClick={() => void toggleFav()} aria-pressed={fav}><Heart size={16} fill={fav ? '#e11d48' : 'none'} color={fav ? '#e11d48' : 'currentColor'} /> {fav ? 'Saved' : 'Save'}</button>}
             </div>
             <h2 className="mk-title">{showTr && tr ? tr.title : d.listing.title}</h2>

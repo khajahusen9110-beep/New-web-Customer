@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Briefcase, Heart, Home, Play, Search, Smartphone } from 'lucide-react';
+import { ArrowLeftRight, Briefcase, ChartColumn, Check, Heart, Home, MapPinned, Play, Search, Smartphone } from 'lucide-react';
 import { useSession } from '../../store/session';
 import { EmptyState, ErrorCard, ListSkeleton, PageHeader, toast } from '../../components/ui';
 import { errorMessage } from '../../lib/utils';
@@ -32,6 +32,17 @@ export default function MarketPage() {
   const [tick, setTick] = useState(0);
   const userId = useSession((s) => s.userId);
   const [favs, setFavs] = useState<Set<string>>(new Set());
+  // 2 or 3 posts picked for "Compare"
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const toggleCompare = (id: string) => setCompareIds((c) => {
+    if (c.includes(id)) return c.filter((x) => x !== id);
+    if (c.length >= 3) { toast('You can compare up to 3 posts.'); return c; }
+    return [...c, id];
+  });
+  const openCompare = () => {
+    const km = compareIds.map((id) => items.find((l) => l.id === id)?.distanceKm ?? '').join(',');
+    navigate(`/market/compare?ids=${compareIds.join(',')}${fix ? `&km=${km}` : ''}`);
+  };
   useEffect(() => { if (userId) void favoriteIds().then(setFavs); else setFavs(new Set()); }, [userId]);
   const toggleFav = async (id: string) => {
     if (!userId) { toast('Please log in first.'); navigate('/auth'); return; }
@@ -101,6 +112,10 @@ export default function MarketPage() {
             <p>{banner.sub ?? `Verified sellers${city?.name ? ` in ${city.name}` : ' near you'}. You see the real place before you pay anything.`}</p>
           </section>
           <SafetyTicker />
+          <div className="mk-quick">
+            <button onClick={() => navigate('/market/map')}><MapPinned size={20} /><span>City map</span></button>
+            <button onClick={() => (userId ? navigate('/market/dashboard') : (toast('Please log in first.'), navigate('/auth')))}><ChartColumn size={20} /><span>My dashboard</span></button>
+          </div>
           <section className="mk-stage">
             <h2>Buy · Rent · Hire in {city?.name ?? 'your city'}</h2>
             <label className="mk-search"><Search size={18} />
@@ -134,7 +149,7 @@ export default function MarketPage() {
                 <button className="mk-link" onClick={() => setShowAll(true)}>View all</button>
               </div>
               <div className="mk-toprow">
-                {top.map((l) => <div key={l.id} className="mk-topcard"><ListingCard l={l} fav={favs.has(l.id)} onFav={() => void toggleFav(l.id)} onOpen={() => navigate(`/market/${l.id}`)} /></div>)}
+                {top.map((l) => <div key={l.id} className="mk-topcard"><ListingCard l={l} fav={favs.has(l.id)} onFav={() => void toggleFav(l.id)} onOpen={() => navigate(`/market/${l.id}`)} compared={compareIds.includes(l.id)} onCompare={() => toggleCompare(l.id)} /></div>)}
               </div>
               <div className="mk-splash"><span>🔑</span><span><b>Have a house to rent or a job to give?</b><small>Post it free in 2 minutes in the Sndmart Android app</small></span></div>
             </>
@@ -152,17 +167,28 @@ export default function MarketPage() {
           {error ? <ErrorCard message={error} onRetry={() => setTick(tick + 1)} />
             : loading ? <ListSkeleton count={3} height={250} />
             : items.length === 0 ? <EmptyState icon={<Search size={30} />} title="Nothing here yet" text="Be the first to post! Posting is done in the Sndmart Android app." />
-            : rest.map((l) => <ListingCard key={l.id} l={l} fav={favs.has(l.id)} onFav={() => void toggleFav(l.id)} onOpen={() => navigate(`/market/${l.id}`)} />)}
+            : rest.map((l) => <ListingCard key={l.id} l={l} fav={favs.has(l.id)} onFav={() => void toggleFav(l.id)} onOpen={() => navigate(`/market/${l.id}`)} compared={compareIds.includes(l.id)} onCompare={() => toggleCompare(l.id)} />)}
           <div className="mk-sell">
             <p><b>Want to sell, rent out or hire?</b><br />Posting needs a live selfie video and your location, so it is done in the Sndmart Android app.</p>
           </div>
+          {compareIds.length > 0 && (
+            <div className="mk-comparebar" role="region" aria-label="Compare posts">
+              <span><b>{compareIds.length} selected</b><small>{compareIds.length < 2 ? 'Pick 1 more post to compare' : 'You can compare up to 3'}</small></span>
+              <button className="mk-cb-clear" onClick={() => setCompareIds([])}>Clear</button>
+              <button className="mk-cb-go" disabled={compareIds.length < 2} onClick={openCompare}><ArrowLeftRight size={16} /> Compare ({compareIds.length})</button>
+            </div>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-export function ListingCard({ l, onOpen, fav, onFav }: { l: MarketListing; onOpen: () => void; fav?: boolean; onFav?: () => void }) {
+export function ListingCard({ l, onOpen, fav, onFav, compared, onCompare }: {
+  l: MarketListing; onOpen: () => void; fav?: boolean; onFav?: () => void;
+  /** Shows a "Compare" switch when given. */
+  compared?: boolean; onCompare?: () => void;
+}) {
   return (
     <article className="mk-card" onClick={onOpen} role="link" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
       <div className="mk-photo" style={l.coverUrl ? { backgroundImage: `url(${l.coverUrl})` } : undefined}>
@@ -178,6 +204,11 @@ export function ListingCard({ l, onOpen, fav, onFav }: { l: MarketListing; onOpe
         <p className="muted small">{[l.locality, l.categoryName].filter(Boolean).join(' · ')}</p>
         <div className="mk-row"><span>{(l.sellerName ?? 'Seller') + (l.sellerVerified ? ' ✓' : '')} {ratingLabel(l.rating, l.ratingCount) && <b className="mk-rate">{ratingLabel(l.rating, l.ratingCount)}</b>}</span><TrustTemp listing={l} /></div>
         <BadgeRow badges={l.badges} />
+        {onCompare && (
+          <button className={`mk-cmp${compared ? ' on' : ''}`} role="checkbox" aria-checked={!!compared} onClick={(e) => { e.stopPropagation(); onCompare(); }}>
+            {compared ? <Check size={15} /> : <ArrowLeftRight size={15} />} {compared ? 'Added to compare' : 'Compare'}
+          </button>
+        )}
         <GoldKey onClick={onOpen} />
       </div>
     </article>
