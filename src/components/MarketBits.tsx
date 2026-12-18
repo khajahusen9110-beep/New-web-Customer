@@ -60,12 +60,45 @@ export function TrustTemp({ listing }: { listing: MarketListing }) {
   );
 }
 
-/** Golden key button. It is free: the seller's WhatsApp unlocks when they accept your offer. */
+/** Golden key button. The seller's WhatsApp opens after the seller accepts your offer. */
 export function GoldKey({ onClick }: { onClick: () => void }) {
   return (
     <button className="mk-gold" onClick={(e) => { e.stopPropagation(); onClick(); }}>
       <span>🔑</span>
-      <span><b>Unlock WhatsApp</b><small>Free when seller accepts your offer</small></span>
+      <span><b>Unlock WhatsApp</b><small>Opens after the seller accepts your offer</small></span>
     </button>
+  );
+}
+
+const KN = [
+  'ಜಾಗ ಅಥವಾ ವಸ್ತುವನ್ನು ನೇರವಾಗಿ ನೋಡುವ ಮೊದಲು ಯಾರಿಗೂ ಮುಂಗಡ ಹಣ (ಅಡ್ವಾನ್ಸ್ / ಟೋಕನ್) ಕೊಡಬೇಡಿ.',
+  'ಮಾರಾಟಗಾರರನ್ನು ಹಗಲಿನಲ್ಲಿ, ಜನರಿರುವ ಸ್ಥಳದಲ್ಲಿ ಭೇಟಿಯಾಗಿ. ಸಾಧ್ಯವಾದರೆ ಯಾರನ್ನಾದರೂ ಜೊತೆಗೆ ಕರೆದುಕೊಂಡು ಹೋಗಿ.',
+  'OTP, UPI PIN, ಬ್ಯಾಂಕ್ ವಿವರ ಅಥವಾ ಆಧಾರ್ ಫೋಟೋವನ್ನು ಯಾರೊಂದಿಗೂ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ.',
+  'Sndmart ಕೇವಲ ಖರೀದಿದಾರರು ಮತ್ತು ಮಾರಾಟಗಾರರನ್ನು ಸಂಪರ್ಕಿಸುತ್ತದೆ. ನಿಮ್ಮ ಮತ್ತು ಮಾರಾಟಗಾರರ ನಡುವೆ ನಡೆಯುವ ಯಾವುದೇ ವಂಚನೆ, ನಷ್ಟ ಅಥವಾ ವಿವಾದಕ್ಕೆ Sndmart ಮತ್ತು ಅದರ ಮಾಲೀಕರು ಜವಾಬ್ದಾರರಲ್ಲ. ಎಲ್ಲಾ ವ್ಯವಹಾರ ನಿಮ್ಮದೇ ಜವಾಬ್ದಾರಿ.',
+];
+const EN = [
+  'Never give advance money (advance / token / booking) to anyone before you see the place or the item in person.',
+  'Meet the seller in daylight, in a place with people. Take someone with you if you can.',
+  'Never share your OTP, UPI PIN, bank details or Aadhaar photo with anyone.',
+  'Sndmart only connects buyers and sellers. Sndmart and its owners are not responsible for any fraud, loss or dispute between you and the seller. Every deal is at your own risk.',
+];
+
+/** The warning every buyer reads, in Kannada and English, before making an offer or opening the seller's WhatsApp. */
+export function SafetySheet({ intro, confirmLabel, onAgree, onCancel }: { intro: string; confirmLabel: string; onAgree: () => void; onCancel: () => void }) {
+  const [agreed, setAgreed] = useState(false);
+  return (
+    <div className="menu-sheet-backdrop" onClick={onCancel} role="presentation">
+      <div className="menu-sheet mk-why mk-safety" role="dialog" aria-label="Safety first" onClick={(e) => e.stopPropagation()}>
+        <h3>⚠️ ಸುರಕ್ಷತೆ ಸೂಚನೆ / Safety first</h3>
+        <p className="muted small">{intro}</p>
+        <b className="mk-lang">ಕನ್ನಡ</b>
+        <ol>{KN.map((t) => <li key={t}>{t}</li>)}</ol>
+        <b className="mk-lang">English</b>
+        <ol>{EN.map((t) => <li key={t}>{t}</li>)}</ol>
+        <label className="mk-radio"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> ನಾನು ಓದಿದ್ದೇನೆ ಮತ್ತು ಒಪ್ಪುತ್ತೇನೆ. / I have read this and I agree.</label>
+        <button className="btn btn-primary" disabled={!agreed} onClick={onAgree}>{confirmLabel}</button>
+        <button className="mk-link" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
   );
 }

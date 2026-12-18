@@ -5,7 +5,7 @@ import { useSession } from '../../store/session';
 import { EmptyState, ErrorCard, ListSkeleton, PageHeader } from '../../components/ui';
 import { BadgeRow, GoldKey, RadarTag, SafetyTicker, TrustTemp } from '../../components/MarketBits';
 import {
-  getMarketCategories, getMarketSettings, nearbyListings, rupeesText,
+  getCategoryCounts, getMarketCategories, getMarketSettings, nearbyListings, rupeesText, trustTemperature,
   type MarketCategory, type MarketListing,
 } from '../../lib/market';
 
@@ -16,6 +16,9 @@ export default function MarketPage() {
   const city = useSession((s) => s.selectedCity);
   const cityId = city?.id ?? null;
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [banner, setBanner] = useState<{ title: string | null; sub: string | null }>({ title: null, sub: null });
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [cats, setCats] = useState<MarketCategory[]>([]);
   const [catId, setCatId] = useState<string | null>(null);
   const [text, setText] = useState('');
@@ -29,7 +32,8 @@ export default function MarketPage() {
 
   useEffect(() => {
     if (!cityId) return;
-    void getMarketSettings(cityId).then((s) => setEnabled(s.enabled));
+    void getMarketSettings(cityId).then((s) => { setEnabled(s.enabled); setBanner({ title: s.bannerTitle, sub: s.bannerSubtitle }); });
+    void getCategoryCounts(cityId).then(setCounts);
     void getMarketCategories().then((all) => setCats(all.filter((c) => !c.parentId))).catch(() => undefined);
   }, [cityId]);
 
@@ -51,10 +55,16 @@ export default function MarketPage() {
     return () => { cancelled = true; };
   }, [cityId, enabled, catId, search, cheap, fix, tick]);
 
-  const property = cats.find((c) => /propert/i.test(c.name));
-  const jobs = cats.find((c) => /job/i.test(c.name));
-  const others = cats.filter((c) => c !== property && c !== jobs);
+  // a category with no live post is not shown to buyers (sellers still see every category when they post)
+  const shown = cats.filter((c) => counts == null || (counts[c.id] ?? 0) > 0);
+  const property = shown.find((c) => /propert/i.test(c.name));
+  const jobs = shown.find((c) => /job/i.test(c.name));
+  const others = shown.filter((c) => c !== property && c !== jobs);
   const quickWords = catId && catId === property?.id ? QUICK.property : catId && catId === jobs?.id ? QUICK.job : [];
+  const filtering = catId != null || search !== '';
+  const top = [...items].sort((a, b) => trustTemperature(b).value - trustTemperature(a).value || (a.distanceKm ?? 1e9) - (b.distanceKm ?? 1e9)).slice(0, 8);
+  const showTop = !filtering && !showAll && items.length > 0 && !loading;
+  const rest = showTop ? items.filter((l) => !top.some((t) => t.id === l.id)) : items;
   const pick = (id: string) => { setCatId(catId === id ? null : id); setQuick(null); };
 
   const tiles = useMemo(() => [
@@ -72,6 +82,11 @@ export default function MarketPage() {
         </div>
       ) : (
         <div className="content-pad narrow stack">
+          <section className="mk-banner">
+            <span className="mk-banner-pill">🛡️ Sndmart Marketplace</span>
+            <h1>{banner.title ?? 'Rent a house. Find a job. Safe and local.'}</h1>
+            <p>{banner.sub ?? `Verified sellers${city?.name ? ` in ${city.name}` : ' near you'}. You see the real place before you pay anything.`}</p>
+          </section>
           <SafetyTicker />
           <section className="mk-stage">
             <h2>Buy · Rent · Hire in {city?.name ?? 'your city'}</h2>
@@ -90,15 +105,32 @@ export default function MarketPage() {
           {quickWords.length > 0 && (
             <div className="mk-chips">{quickWords.map((w) => <button key={w} className={quick === w ? 'on' : ''} onClick={() => setQuick(quick === w ? null : w)}>{w}</button>)}</div>
           )}
-          <div className="mk-head">
-            <h3>{fix ? 'Near you' : 'Latest'}</h3>
-            <button className={`mk-chip${cheap ? ' on' : ''}`} onClick={() => setCheap(!cheap)}>Lowest price first</button>
-          </div>
+          {showTop && (
+            <>
+              <div className="mk-head">
+                <h3>Today's top posts</h3>
+                <button className="mk-link" onClick={() => setShowAll(true)}>View all</button>
+              </div>
+              <div className="mk-toprow">
+                {top.map((l) => <div key={l.id} className="mk-topcard"><ListingCard l={l} onOpen={() => navigate(`/market/${l.id}`)} /></div>)}
+              </div>
+              <div className="mk-splash"><span>🔑</span><span><b>Have a house to rent or a job to give?</b><small>Post it free in 2 minutes in the Sndmart Android app</small></span></div>
+            </>
+          )}
+          {(!showTop || rest.length > 0) && (
+            <div className="mk-head">
+              <h3>{showAll ? 'All posts' : filtering ? 'Results' : fix ? 'Near you' : 'Latest'}</h3>
+              <span>
+                {showAll && <button className="mk-link" onClick={() => setShowAll(false)}>Back</button>}
+                <button className={`mk-chip${cheap ? ' on' : ''}`} onClick={() => setCheap(!cheap)}>Lowest price first</button>
+              </span>
+            </div>
+          )}
           {!fix && <button className="mk-link small" onClick={askLocation}>Turn on location to see what is near you</button>}
           {error ? <ErrorCard message={error} onRetry={() => setTick(tick + 1)} />
             : loading ? <ListSkeleton count={3} height={250} />
             : items.length === 0 ? <EmptyState icon={<Search size={30} />} title="Nothing here yet" text="Be the first to post! Posting is done in the Sndmart Android app." />
-            : items.map((l) => <ListingCard key={l.id} l={l} onOpen={() => navigate(`/market/${l.id}`)} />)}
+            : rest.map((l) => <ListingCard key={l.id} l={l} onOpen={() => navigate(`/market/${l.id}`)} />)}
           <div className="mk-sell">
             <p><b>Want to sell, rent out or hire?</b><br />Posting needs a live selfie video and your location, so it is done in the Sndmart Android app.</p>
           </div>

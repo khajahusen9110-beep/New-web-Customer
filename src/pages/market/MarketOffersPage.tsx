@@ -4,6 +4,7 @@ import { useSession } from '../../store/session';
 import { EmptyState, ErrorCard, ListSkeleton, PageHeader, toast } from '../../components/ui';
 import { getContact, myOffers, respondOffer, rupeesText, withdrawOffer, type MarketOffer } from '../../lib/market';
 import { errorMessage } from '../../lib/utils';
+import { SafetySheet } from '../../components/MarketBits';
 import { Handshake } from 'lucide-react';
 
 const STATUS: Record<string, string> = {
@@ -17,6 +18,7 @@ export default function MarketOffersPage() {
   const [error, setError] = useState<string | null>(null);
   const [contacts, setContacts] = useState<Record<string, { phone: string | null; whatsapp: string | null }>>({});
   const [counter, setCounter] = useState<{ id: string; value: string } | null>(null);
+  const [safetyFor, setSafetyFor] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!userId) { navigate('/auth'); return; }
@@ -57,7 +59,7 @@ export default function MarketOffersPage() {
                     {contacts[o.id].whatsapp && <a className="btn" href={`https://wa.me/${String(contacts[o.id].whatsapp).replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
                     {!contacts[o.id].phone && !contacts[o.id].whatsapp && <p className="muted small">No contact number was shared.</p>}
                   </div>
-                : <button className="mk-gold" onClick={() => void showContact(o.id)}><span>🔑</span><span><b>Show phone number</b><small>Unlocked because the offer was accepted</small></span></button>)}
+                : <button className="mk-gold" onClick={() => setSafetyFor(o.id)}><span>🔑</span><span><b>Show phone number</b><small>Please read the safety words first</small></span></button>)}
               {counter?.id === o.id && (
                 <div className="mk-actions">
                   <input className="mk-input" inputMode="numeric" placeholder="Counter amount (₹)" value={counter.value} onChange={(e) => setCounter({ id: o.id, value: e.target.value.replace(/\D/g, '').slice(0, 9) })} />
@@ -67,6 +69,14 @@ export default function MarketOffersPage() {
             </div>
           ))}
       </div>
+      {safetyFor && (
+        <SafetySheet
+          intro="The offer was accepted. Before you talk to the other person, please read this."
+          confirmLabel="I agree, show the number"
+          onAgree={() => { const id = safetyFor; setSafetyFor(null); void showContact(id); }}
+          onCancel={() => setSafetyFor(null)}
+        />
+      )}
     </div>
   );
 }

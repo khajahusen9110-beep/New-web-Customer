@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Play } from 'lucide-react';
 import { useSession } from '../../store/session';
 import { ErrorCard, ListSkeleton, PageHeader, toast } from '../../components/ui';
-import { BadgeRow, GoldKey, RadarTag, TrustTemp } from '../../components/MarketBits';
+import { BadgeRow, GoldKey, RadarTag, SafetySheet, TrustTemp } from '../../components/MarketBits';
 import { getListingDetail, makeOffer, reportListing, rupeesText, type MarketDetail } from '../../lib/market';
 import { errorMessage } from '../../lib/utils';
 
@@ -19,7 +19,7 @@ export default function MarketListingPage() {
   const [d, setD] = useState<MarketDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [video, setVideo] = useState(false);
-  const [dialog, setDialog] = useState<'offer' | 'report' | null>(null);
+  const [dialog, setDialog] = useState<'safety' | 'offer' | 'report' | null>(null);
   const [busy, setBusy] = useState(false);
   const [amount, setAmount] = useState('');
   const [msg, setMsg] = useState('');
@@ -36,7 +36,7 @@ export default function MarketListingPage() {
   const mine = !!d && d.sellerId === userId;
   const live = d?.listing.status === 'live';
   const needLogin = () => { toast('Please log in first.'); navigate('/auth'); };
-  const openOffer = () => (userId ? setDialog('offer') : needLogin());
+  const openOffer = () => (userId ? setDialog('safety') : needLogin());
 
   const sendOffer = async () => {
     if (!d) return;
@@ -80,10 +80,21 @@ export default function MarketListingPage() {
                 <div key={k} className="mk-kv"><span className="muted">{k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span><b>{v}</b></div>
               ))}</div>
             )}
+            {d.lat != null && d.lng != null && d.lat !== 0 && (
+              <div className="mk-box">
+                <b>📍 Where is it</b>
+                {d.listing.locality && <p className="muted small">{d.listing.locality}</p>}
+                <iframe
+                  className="mk-map" title="Map of the item" loading="lazy"
+                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${d.lng - 0.006},${d.lat - 0.004},${d.lng + 0.006},${d.lat + 0.004}&layer=mapnik&marker=${d.lat},${d.lng}`}
+                />
+                <a className="btn" href={`https://www.google.com/maps?q=${d.lat},${d.lng}`} target="_blank" rel="noopener noreferrer">Open in Maps</a>
+              </div>
+            )}
             <div className="mk-box">
               <b>Seller</b>
               <p>{(d.listing.sellerName ?? 'Seller') + (d.listing.sellerVerified ? '  ✓ Verified by Sndmart' : '')}</p>
-              <p className="muted small">The phone number is shared only after the seller accepts your offer.</p>
+              <p className="muted small">🔒 The seller's WhatsApp number is hidden. It opens only after the seller accepts your offer.</p>
               <p className="mk-warn">Never pay any advance before you see the place and meet the seller. Sndmart never asks for OTP or UPI PIN.</p>
             </div>
             {d.history.length > 0 && <div className="mk-box"><b>Listing history</b>{d.history.map((h) => <p key={h} className="muted small">{h}</p>)}</div>}
@@ -93,7 +104,13 @@ export default function MarketListingPage() {
           </>
         )}
       </div>
-      {dialog && d && (
+      {dialog === 'safety' && d && (
+        <SafetySheet
+          intro="Your offer goes to the seller. If they accept, you can open their WhatsApp. Please read this first."
+          confirmLabel="I agree, make an offer" onAgree={() => setDialog('offer')} onCancel={() => setDialog(null)}
+        />
+      )}
+      {(dialog === 'offer' || dialog === 'report') && d && (
         <div className="menu-sheet-backdrop" onClick={() => setDialog(null)} role="presentation">
           <div className="menu-sheet mk-why" role="dialog" aria-label={dialog === 'offer' ? 'Make an offer' : 'Report this listing'} onClick={(e) => e.stopPropagation()}>
             {dialog === 'offer' ? (

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 
-export interface MarketSettings { enabled: boolean }
+export interface MarketSettings { enabled: boolean; bannerTitle: string | null; bannerSubtitle: string | null }
 export interface MarketCategory { id: string; parentId: string | null; name: string; kind: string; imageUrl: string | null }
 export interface MarketListing {
   id: string; title: string; price: number; period: string; locality: string | null; categoryName: string;
@@ -11,7 +11,7 @@ export interface MarketListing {
   hasVideo: boolean; badges: string[]; needsConfirmation: boolean; status: string;
 }
 export interface MarketDetail {
-  listing: MarketListing; description: string | null; deposit: number | null; sellerId: string;
+  listing: MarketListing; description: string | null; deposit: number | null; sellerId: string; lat: number | null; lng: number | null;
   attributes: Record<string, string>; photos: string[]; videoUrl: string | null; history: string[];
 }
 export interface MarketOffer {
@@ -33,6 +33,7 @@ const ERRORS: Record<string, string> = {
   OFFER_LIMIT: 'Too many offers on this listing.',
   OFFER_CLOSED: 'This offer is already closed.',
   LISTING_NOT_AVAILABLE: 'This listing is not available any more.',
+  UNLOCK_PAYMENT_REQUIRED: 'A small unlock fee is needed to see this number. Please pay it in the Sndmart app (My offers).',
   MAX_COUNTERS: 'Too many counter offers. Please talk to the seller after accepting.',
 };
 
@@ -48,8 +49,18 @@ const publicUrl = (bucket: string, path: string) => supabase.storage.from(bucket
 const num = (v: unknown, d = 0) => (typeof v === 'number' ? v : Number(v ?? d) || d);
 
 export async function getMarketSettings(cityId: string): Promise<MarketSettings> {
-  const { data } = await supabase.from('mp_settings').select('marketplace_enabled').eq('city_id', cityId).maybeSingle();
-  return { enabled: data?.marketplace_enabled === true };
+  // works before the "home & unlock" SQL has run (then there is no banner text)
+  let res = await supabase.from('mp_settings').select('marketplace_enabled,banner_title,banner_subtitle').eq('city_id', cityId).maybeSingle();
+  if (res.error) res = (await supabase.from('mp_settings').select('marketplace_enabled').eq('city_id', cityId).maybeSingle()) as typeof res;
+  const d = res.data as Record<string, unknown> | null;
+  return { enabled: d?.marketplace_enabled === true, bannerTitle: (d?.banner_title as string) || null, bannerSubtitle: (d?.banner_subtitle as string) || null };
+}
+
+/** category id -> live posts (a main category counts its sub categories). null if the server does not have it yet: then nothing is hidden. */
+export async function getCategoryCounts(cityId: string): Promise<Record<string, number> | null> {
+  const { data, error } = await supabase.rpc('mp_category_counts', { p_city_id: cityId });
+  if (error) return null;
+  return Object.fromEntries(((data ?? []) as { category_id: string; n: number }[]).map((r) => [r.category_id, Number(r.n)]));
 }
 
 export async function getMarketCategories(): Promise<MarketCategory[]> {
@@ -67,7 +78,7 @@ export async function nearbyListings(p: {
 }): Promise<MarketListing[]> {
   const { data, error } = await supabase.rpc('mp_nearby_listings', {
     p_city_id: p.cityId, p_lat: p.lat, p_lng: p.lng, p_radius_km: 25, p_category_id: p.categoryId,
-    p_query: p.query, p_sort: p.sort, p_limit: 30, p_offset: 0,
+    p_query: p.query, p_sort: p.sort, p_limit: 50, p_offset: 0,
   });
   if (error) throw new Error(friendly(error, 'Could not load listings.'));
   return ((data ?? []) as Record<string, unknown>[]).map((o) => ({
@@ -108,7 +119,7 @@ export async function getListingDetail(id: string): Promise<MarketDetail> {
   };
   const attributes = Object.fromEntries(Object.entries((o.attributes ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)]));
   return {
-    listing, description: o.description ?? null, deposit: o.deposit == null ? null : num(o.deposit), sellerId: o.seller_id, attributes,
+    listing, description: o.description ?? null, deposit: o.deposit == null ? null : num(o.deposit), sellerId: o.seller_id, lat: o.lat == null ? null : num(o.lat), lng: o.lng == null ? null : num(o.lng), attributes,
     photos, videoUrl: vid ? publicUrl(vid.storage_bucket, vid.storage_path) : null, history,
   };
 }
