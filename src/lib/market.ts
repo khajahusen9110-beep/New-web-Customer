@@ -14,6 +14,8 @@ export interface MarketListing {
 export interface MarketDetail {
   listing: MarketListing; description: string | null; deposit: number | null; sellerId: string; lat: number | null; lng: number | null;
   attributes: Record<string, string>; photos: string[]; videoUrl: string | null; history: string[];
+  /** The details with their labels, in the order of the category's questions. */
+  facts: { key: string; label: string; value: string }[];
 }
 export interface MarketOffer {
   id: string; listingId: string; listingTitle: string; amount: number; message: string | null;
@@ -102,6 +104,21 @@ export async function nearbyListings(p: {
   }));
 }
 
+const SHORT_WORDS = new Set(['bhk', 'rc', 'ac', 'tv', 'id', 'pg', 'gb', 'led', 'km', 'ram', 'ssd', 'hdd', 'cctv', 'dslr', 'emi']);
+/** "km_driven" -> "KM driven", for details whose question is not known (an old post). */
+export function attrLabel(key: string): string {
+  const known: Record<string, string> = { poster_type: 'Posted by', area_sqft: 'Area (sq ft)', age_years: 'Age (years)' };
+  if (known[key]) return known[key];
+  const s = key.split('_').filter(Boolean).map((w) => (SHORT_WORDS.has(w) ? w.toUpperCase() : w)).join(' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+/** 25000 -> "25,000"; a year (2019) and small numbers stay as they are. */
+export function attrValue(key: string, value: string): string {
+  const v = value.trim();
+  if (key.includes('year') || v.length < 4 || !/^\d+$/.test(v)) return v;
+  return Number(v).toLocaleString('en-IN');
+}
+
 export async function getListingDetail(id: string): Promise<MarketDetail> {
   const { data, error } = await supabase.from('mp_listings')
     .select('*,mp_categories(name_en),mp_listing_media(kind,storage_bucket,storage_path,sort_order),mp_listing_events(event_type,old_value,new_value,created_at)')
@@ -122,7 +139,12 @@ export async function getListingDetail(id: string): Promise<MarketDetail> {
       default: return [];
     }
   });
-  const { data: br } = await supabase.from('mp_badges').select('badge').or(`listing_id.eq.${id},seller_id.eq.${o.seller_id}`);
+  const [{ data: br }, { data: qs }] = await Promise.all([
+    supabase.from('mp_badges').select('badge').or(`listing_id.eq.${id},seller_id.eq.${o.seller_id}`),
+    o.category_id
+      ? supabase.from('mp_category_fields').select('key,label_en,sort_order').eq('category_id', o.category_id).order('sort_order')
+      : Promise.resolve({ data: [] as { key: string; label_en: string }[] }),
+  ]);
   const badges = Array.from(new Set(((br ?? []) as { badge: string }[]).map((b) => b.badge)));
   const listing: MarketListing = {
     id: o.id, title: o.title ?? '', price: num(o.price), period: o.price_period ?? 'once', locality: o.locality ?? null,
@@ -131,9 +153,13 @@ export async function getListingDetail(id: string): Promise<MarketDetail> {
     featured: !!o.featured_until && new Date(o.featured_until) > new Date(), rating: o.seller_rating == null ? null : num(o.seller_rating), ratingCount: num(o.seller_rating_count),
   };
   const attributes = Object.fromEntries(Object.entries((o.attributes ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)]));
+  const questions = ((qs ?? []) as { key: string; label_en: string }[]);
+  const at = (k: string) => { const i = questions.findIndex((q) => q.key === k); return i < 0 ? 999 : i; };
+  const facts = Object.entries(attributes).filter(([, v]) => v.trim() !== '').sort(([a], [b]) => at(a) - at(b))
+    .map(([k, v]) => ({ key: k, label: questions.find((q) => q.key === k)?.label_en || attrLabel(k), value: attrValue(k, v) }));
   return {
     listing, description: o.description ?? null, deposit: o.deposit == null ? null : num(o.deposit), sellerId: o.seller_id, lat: o.lat == null ? null : num(o.lat), lng: o.lng == null ? null : num(o.lng), attributes,
-    photos, videoUrl: vid ? publicUrl(vid.storage_bucket, vid.storage_path) : null, history,
+    photos, videoUrl: vid ? publicUrl(vid.storage_bucket, vid.storage_path) : null, history, facts,
   };
 }
 

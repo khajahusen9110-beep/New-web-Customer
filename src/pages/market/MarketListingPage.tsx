@@ -133,9 +133,9 @@ export default function MarketListingPage() {
             <button className="mk-link" disabled={busy} onClick={() => void translate()}>
               {showTr ? 'Show original' : isKannada(d.listing.title + (d.description ?? '')) ? '🌐 Translate to English' : '🌐 ಕನ್ನಡದಲ್ಲಿ ನೋಡಿ (Kannada)'}
             </button>
-            {Object.keys(d.attributes).length > 0 && (
-              <div className="mk-box">{Object.entries(d.attributes).map(([k, v]) => (
-                <div key={k} className="mk-kv"><span className="muted">{k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span><b>{v}</b></div>
+            {d.facts.length > 0 && (
+              <div className="mk-box">{d.facts.map((f) => (
+                <div key={f.key} className="mk-kv"><span className="muted">{f.label}</span><b>{f.value}</b></div>
               ))}</div>
             )}
             {d.lat != null && d.lng != null && d.lat !== 0 && (
