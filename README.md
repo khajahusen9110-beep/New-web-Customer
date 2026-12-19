@@ -124,3 +124,17 @@ src/
   components/   UI kit, layout/nav, map, address picker, city picker
   pages/        one file per screen
 ```
+
+## Hotel websites (storefront mode)
+
+The same build also serves each hotel's own website. A request to `<slug>.sndmart.in` (or any host with
+`?store=<slug>` for a preview) opens the small storefront app in `src/storefront/` instead of the Sndmart app:
+the hotel's menu at its website rates, cart, phone-OTP sign-in, checkout (`checkout_website_order`), order
+status, "My orders", and a printable QR poster at `/poster`. A "Powered by Sndmart" badge is always shown.
+
+Needs the database migration `20261219100000_vendor_website_phase1.sql` (in the Sndmart-vendor- repo).
+
+To go live:
+- point a wildcard DNS record `*.sndmart.in` at the host that serves this build, and add the wildcard
+  domain (with SSL) in Vercel / Cloudflare;
+- optional: `VITE_STOREFRONT_BASE_DOMAIN` if the hotel sites use another base domain (default `sndmart.in`).
