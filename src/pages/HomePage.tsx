@@ -1936,8 +1936,10 @@ export default function HomePage() {
         code={coupon?.code ?? ''}
         ctaLabel={isHotels ? 'Start ordering' : 'Start shopping'}
         onCopyCode={(code) => {
-          void navigator.clipboard?.writeText(code);
-          toast(`Coupon code ${code} copied to clipboard!`);
+          navigator.clipboard?.writeText(code).then(
+            () => toast(`Coupon code ${code} copied to clipboard!`),
+            () => toast(`Your code is ${code}`),
+          );
         }}
         onClose={closeCoupon}
       />
