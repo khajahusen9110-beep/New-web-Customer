@@ -1,19 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ChefHat,
   ChevronDown,
   ChevronRight,
-  Clock,
   Copy,
-  Crown,
   MapPin,
   Percent,
   SlidersHorizontal,
-  Soup,
   Star,
   Store,
-  Tag,
   Truck,
   X,
 } from 'lucide-react';
@@ -48,6 +43,7 @@ import {
   getTodaysDiscounts,
   getAllTodaysDiscounts,
   getTierPhotos,
+  getHotelsByTier,
   type TodayDiscount,
   type FoodHomeMeta,
   type TopHotel,
@@ -117,6 +113,20 @@ import { trackEvent } from '../lib/analytics';
 import { getHelperConfig } from '../lib/helper';
 import { getStoresConfig, type StoresConfig } from '../lib/stores';
 import { useBannerImages } from '../lib/theme';
+import { TIER_CLASS, TIER_HEADING, TIER_ICON, TIER_LABEL, TIER_ORDER, TIER_SHORT, tierBand } from '../components/food/tiers';
+import { BudgetShelves } from '../components/food/BudgetShelves';
+import { FoodFilterBar, FoodMindCircles, FoodSortSheet, RestaurantCard, VegModeToggle } from '../components/food/FoodListing';
+import { OfferCelebrationModal } from '../components/food/FoodOfferPopups';
+import { useFoodPrefs } from '../lib/foodPrefs';
+import { useCustomerLocation } from '../lib/useCustomerLocation';
+import {
+  DEFAULT_FOOD_FILTERS,
+  applyFoodListFilters,
+  foodFiltersActive,
+  hotelDistancesKm,
+  vegOnly,
+  type FoodListFilters,
+} from '../lib/foodListing';
 
 const GROCERY_PAGE = 30;
 const HOTEL_PAGE = 20;
@@ -157,37 +167,6 @@ function DealsBanner({ imageUrl }: { imageUrl?: string | null }) {
       <span className="deals-cta">SHOP NOW</span>
     </div>
   );
-}
-
-// The "What's on your mind?" dish grid was removed from the food home (dish data is still used for the promo banner picture).
-
-const TIER_ORDER: PriceTier[] = ['luxury', 'medium', 'low_budget'];
-/** Short names for the narrow tab switcher. */
-const TIER_SHORT: Record<PriceTier, string> = { luxury: 'Luxury', medium: 'Medium', low_budget: 'Low' };
-const TIER_LABEL: Record<PriceTier, string> = {
-  luxury: 'Luxury',
-  medium: 'Medium-range',
-  low_budget: 'Low-budget',
-};
-const TIER_HEADING: Record<PriceTier, string> = {
-  luxury: 'Luxury Restaurants',
-  medium: 'Medium-range Restaurants',
-  low_budget: 'Low-budget Restaurants',
-};
-const TIER_ICON = { luxury: Crown, medium: Soup, low_budget: ChefHat } as const;
-const TIER_CLASS: Record<PriceTier, string> = {
-  luxury: 'tier-luxury',
-  medium: 'tier-medium',
-  low_budget: 'tier-low-budget',
-};
-
-/** The tier's real price band, from the city's thresholds (a hotel's tier follows its median dish price). */
-function tierBand(tier: PriceTier, meta: FoodHomeMeta | null): string {
-  const low = Math.trunc(meta?.lowThreshold ?? 100);
-  const high = Math.trunc(meta?.highThreshold ?? 200);
-  if (tier === 'luxury') return `Dishes mostly above ₹${high}`;
-  if (tier === 'medium') return `Dishes mostly ₹${low}–₹${high}`;
-  return `Dishes mostly up to ₹${low}`;
 }
 
 /** Three cards that narrow the hotel list to one price tier. */
@@ -599,139 +578,8 @@ function DishMatches({ items }: { items: DishMatch[] }) {
   );
 }
 
-const ITEM_CAROUSEL_MS = 2800;
-
-/** Auto-sliding photo+price strip of a hotel's top dishes (Swiggy-style), shown in place of the
- * static banner when at least 2 real item photos are available. Also reused, larger and slightly
- * slower, as the hero carousel on the hotel menu/detail page (see HotelMenuPage.tsx). Dots are decorative only (this
- * sits inside the card's own <button>, so no nested interactive controls).
- *
- * Every slide's <img> is mounted once, up front, and stays mounted — "sliding" only moves a CSS
- * transform on the track. An earlier version re-pointed a single <img>'s src on a timer, which on
- * some mobile browsers/WebViews would fail to re-fetch and leave every slide after the first blank.
- * Mounting all images at once (and loading them all eagerly, since the strip is small and above the
- * fold) removes that race entirely — there is no src swap to race. */
-export function HotelItemCarousel({
-  items,
-  name,
-  isOpen,
-  intervalMs = ITEM_CAROUSEL_MS,
-  imageWidth = 480,
-}: {
-  items: TopItem[];
-  name: string;
-  isOpen: boolean;
-  intervalMs?: number;
-  imageWidth?: number;
-}) {
-  const [index, setIndex] = useState(0);
-  useEffect(() => {
-    setIndex(0);
-    if (items.length < 2) return;
-    const t = setInterval(() => {
-      if (document.hidden) return;
-      setIndex((i) => (i + 1) % items.length);
-    }, intervalMs);
-    return () => clearInterval(t);
-  }, [items, intervalMs]);
-  if (!items.length) return null;
-  return (
-    <>
-      <div className="hotel-item-carousel-track" style={{ transform: `translateX(-${index * 100}%)` }}>
-        {items.map((item, i) => (
-          <div className="hotel-item-carousel-slide" key={i}>
-            <ProductImage url={item.image_url} alt={`${item.name} at ${name}`} grayscale={!isOpen} width={imageWidth} priority />
-            <span className="hotel-item-price">{item.name} at ₹{item.price}</span>
-          </div>
-        ))}
-      </div>
-      {items.length > 1 && (
-        <span className="hotel-item-dots" aria-hidden="true">
-          {items.map((_, i) => (
-            <i key={i} className={i === index ? 'active' : ''} />
-          ))}
-        </span>
-      )}
-    </>
-  );
-}
-
-function HotelCard({
-  vendor,
-  slots,
-  rating,
-  onClick,
-  onIntent,
-  matches,
-  priority = false,
-  topItems,
-}: {
-  vendor: Vendor;
-  /** Finger down / mouse over: start loading the menu before the tap completes. */
-  onIntent?: () => void;
-  priority?: boolean;
-  /** Hours loaded for the whole list in one request; undefined = use opening/closing time. */
-  slots?: OperatingSlot[];
-  rating: number;
-  onClick: () => void;
-  matches?: DishMatch[];
-  /** Top dish photos for this hotel; 2+ shows the auto-sliding carousel instead of the plain banner. */
-  topItems?: TopItem[];
-}) {
-  const city = useSession((s) => s.selectedCity);
-  const isActive = vendor.is_active !== false;
-  const isOpen = isVendorOpenNow(vendor, slots, city);
-  const hours = slots?.length
-    ? slots.map((s) => `${clockLabel(s.start_time)} - ${clockLabel(s.end_time)}`).join(', ')
-    : vendor.opening_time && vendor.closing_time
-      ? `${clockLabel(vendor.opening_time)} - ${clockLabel(vendor.closing_time)}`
-      : null;
-  return (
-    <button
-      className={`card hotel-card${isOpen ? '' : ' dimmed'}`}
-      onClick={onClick}
-      onPointerDown={onIntent}
-      onMouseEnter={onIntent}
-      onFocus={onIntent}
-    >
-      <div className="hotel-banner">
-        {topItems && topItems.length >= 1 ? (
-          <HotelItemCarousel items={topItems} name={vendor.name} isOpen={isOpen} />
-        ) : (
-          <ProductImage url={vendor.banner_url} alt={vendor.name} grayscale={!isOpen} width={480} priority={priority} />
-        )}
-        <div className="hotel-tags">
-          {vendor.is_featured ? <span className="tag tag-blue">FEATURED</span> : <span />}
-          <span className={`tag ${!isActive ? 'tag-red' : isOpen ? 'tag-green' : 'tag-grey'}`}>
-            {!isActive ? 'CURRENTLY CLOSED' : isOpen ? 'OPEN NOW' : 'CLOSED'}
-          </span>
-        </div>
-      </div>
-      <div className="hotel-info">
-        <div className="row between">
-          <strong className={isActive ? '' : 'muted'}>{vendor.name}</strong>
-          <ChevronRight size={20} className="text-primary" />
-        </div>
-        {rating > 0 && (
-          <div className="rating-pill">
-            <Star size={11} fill="currentColor" /> {rating.toFixed(1)}
-          </div>
-        )}
-        {vendor.address && (
-          <div className="row gap-4 small muted ellipsis">
-            <MapPin size={14} /> <span className="ellipsis">{vendor.address}</span>
-          </div>
-        )}
-        {hours && (
-          <div className="row gap-4 small muted ellipsis">
-            <Clock size={14} /> <span className="ellipsis">{hours}</span>
-          </div>
-        )}
-        {matches && matches.length > 0 && <DishMatches items={matches} />}
-      </div>
-    </button>
-  );
-}
+// The auto-sliding top-dishes strip now lives in components/food (re-exported for the menu page).
+export { HotelItemCarousel } from '../components/food/HotelItemCarousel';
 
 const NO_ITEMS: CartItem[] = [];
 const NO_BANNERS: PromoBanner[] = [];
@@ -803,6 +651,14 @@ export default function HomePage() {
   const [foodRatingOnly, setFoodRatingOnly] = useState(false);
   const [foodOffersOnly, setFoodOffersOnly] = useState(false);
   const [showFoodFilters, setShowFoodFilters] = useState(false);
+  // Food listing: Veg mode (shared with every menu), filter chips + sort, favourites, distances.
+  const vegMode = useFoodPrefs((s) => s.vegMode);
+  const favourites = useFoodPrefs((s) => s.favourites);
+  const [foodFilters, setFoodFilters] = useState<FoodListFilters>(DEFAULT_FOOD_FILTERS);
+  const [sortOpen, setSortOpen] = useState(false);
+  const customerAt = useCustomerLocation();
+  // "Restaurants for every budget" shelves: hotels of each tier (loaded once per city).
+  const [shelves, setShelves] = useState<{ cityId: string; byTier: Partial<Record<PriceTier, Vendor[]>> } | null>(null);
   const [menuOpen, openMenu, closeMenu] = useOpen();
   const loggedQueryRef = useRef<string>('');
 
@@ -1072,7 +928,7 @@ export default function HomePage() {
       query,
       {
         sort: foodSort,
-        veg: foodVeg,
+        veg: vegMode ? 'veg' : foodVeg,
         maxPrice: foodBudgetOnly ? 149 : null,
         minRating: foodRatingOnly ? 4 : null,
         offersOnly: foodOffersOnly,
@@ -1098,7 +954,7 @@ export default function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [mode, cityId, query, foodSort, foodVeg, foodBudgetOnly, foodRatingOnly, foodOffersOnly]);
+  }, [mode, cityId, query, foodSort, foodVeg, foodBudgetOnly, foodRatingOnly, foodOffersOnly, vegMode]);
 
   // Trending searches (server) + Recent searches (this device) — shown before the customer
   // has typed anything, so they always have a one-tap starting point.
@@ -1156,6 +1012,34 @@ export default function HomePage() {
     };
   }, [mode, cityId]);
 
+  // Budget shelves on the food home: up to 30 hotels per tier, plus their hours/ratings in one go.
+  useEffect(() => {
+    if (mode !== 'hotels' || !cityId || shelves?.cityId === cityId) return;
+    let cancelled = false;
+    Promise.all(TIER_ORDER.map((t) => getHotelsByTier(cityId, t).catch(() => [] as Vendor[])))
+      .then(async (lists) => {
+        if (cancelled) return;
+        const byTier: Partial<Record<PriceTier, Vendor[]>> = {};
+        TIER_ORDER.forEach((t, i) => (byTier[t] = lists[i]));
+        setShelves({ cityId, byTier });
+        const ids = lists.flat().map((v) => v.id).filter((id) => !extrasFetched.current.has(id));
+        ids.forEach((id) => extrasFetched.current.add(id));
+        if (!ids.length) return;
+        const x = await getHotelExtras(ids);
+        if (cancelled) return;
+        setHotelExtras((cur) => ({
+          slots: { ...cur.slots, ...x.slots },
+          ratings: { ...cur.ratings, ...x.ratings },
+          topItems: { ...cur.topItems, ...x.topItems },
+        }));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, cityId]);
+
   // Hours/ratings for hotels that do not have fresh ones yet (one request each for the whole list).
   const extrasFetched = useRef(new Set<string>());
   useEffect(() => {
@@ -1200,6 +1084,24 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [hotels, hotelExtras, clock],
   );
+  const hotelOpenNow = useCallback(
+    (v: Vendor) => isVendorOpenNow(v, hotelExtras.slots[v.id], city),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hotelExtras.slots, city, clock],
+  );
+  const shelfHotels = useMemo(() => (shelves?.cityId === cityId ? shelves.byTier : {}), [shelves, cityId]);
+  const distancesKm = useMemo(
+    () => hotelDistancesKm([...hotels, ...Object.values(shelfHotels).flat()], customerAt),
+    [hotels, shelfHotels, customerAt],
+  );
+  // Filter chips and sort on top of the usual order (open + featured first).
+  const listedHotels = useMemo(
+    () => applyFoodListFilters(orderedHotels, foodFilters, hotelExtras.ratings, distancesKm, favourites, hotelOpenNow),
+    [orderedHotels, foodFilters, hotelExtras.ratings, distancesKm, favourites, hotelOpenNow],
+  );
+  const filtersOn = foodFiltersActive(foodFilters);
+  // Veg mode hides dishes not marked veg in the dish search too.
+  const shownDishes = useMemo(() => vegOnly(dishResults, vegMode), [dishResults, vegMode]);
 
   // Grocery tab only: featured products in stock in this city.
   useEffect(() => {
@@ -1392,12 +1294,20 @@ export default function HomePage() {
     });
   }, [userId]);
 
+  // Closing the offer popup may show the rating prompt (latest version of maybeShowRating below).
+  const maybeShowRatingRef = useRef(() => {});
+  const closeCoupon = useCallback(() => {
+    setCoupon(null);
+    maybeShowRatingRef.current();
+  }, []);
   const maybeShowRating = () => {
     if (shouldShowRatingPopup(completedRef.current)) {
       setShowRating(true);
       useSession.getState().recordRatingPopupShown();
     }
   };
+
+  maybeShowRatingRef.current = maybeShowRating;
 
   useEffect(() => {
     if (!userId) return;
@@ -1513,6 +1423,7 @@ export default function HomePage() {
         hint="Search products, stores or food"
         onFilter={isHotels ? () => setShowFoodFilters((v) => !v) : undefined}
         filterActive={isHotels && showFoodFilters}
+        trailing={isHotels ? <VegModeToggle /> : undefined}
       />
 
       {/* The Trending search chips are not shown in the Food tab any more. */}
@@ -1683,9 +1594,17 @@ export default function HomePage() {
                       onOrder={() => hotelsListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                     />
                   );
-                // Budget tiers -> Top Hotels -> special offer, straight after the banner.
+                // Dish circles -> budget shelves -> Top Hotels -> special offer, straight after the banner.
                 const hotelPicks = (
                   <>
+                    <FoodMindCircles
+                      dishes={dishes}
+                      selectedKey={dishKeySel}
+                      onSelect={(k) => {
+                        setDishKeySel(k);
+                        if (k) setTimeout(() => hotelsListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+                      }}
+                    />
                     <TodaysDiscountsRow
                       items={todayDiscounts}
                       onOpen={(d) => navigate(`/hotel/${d.vendorId}?name=${encodeURIComponent(d.vendorName)}`)}
@@ -1711,7 +1630,20 @@ export default function HomePage() {
                         </>
                       )}
                     </Modal>
-                    <PriceTierCards meta={foodMeta} photos={tierPhotos} onSelect={setTier} />
+                    {Object.values(shelfHotels).some((l) => l && l.length > 0) ? (
+                      <BudgetShelves
+                        shelves={shelfHotels}
+                        meta={foodMeta}
+                        isOpen={hotelOpenNow}
+                        ratings={hotelExtras.ratings}
+                        distancesKm={distancesKm}
+                        onSeeAll={setTier}
+                        onOpen={(v) => navigate(`/hotel/${v.id}?name=${encodeURIComponent(v.name)}`)}
+                        onIntent={(v) => cityId && prefetchHotelMenu(v.id, cityId)}
+                      />
+                    ) : (
+                      <PriceTierCards meta={foodMeta} photos={tierPhotos} onSelect={setTier} />
+                    )}
                     <SponsoredSlot cityId={cityId} placement="food_middle" />
                     <TopHotelsRow
                       hotels={topHotels}
@@ -1733,11 +1665,11 @@ export default function HomePage() {
                   </>
                 );
               })()}
-              {!search && homeSections.showMostSelling && topFood.length > 0 && (
+              {!search && homeSections.showMostSelling && vegOnly(topFood, vegMode).length > 0 && (
                 <section className="featured-section section-tint tint-peach">
                   <h3 className="section-title">🔥 Most Ordered</h3>
                   <div className="featured-row">
-                    {topFood.map((p) => (
+                    {vegOnly(topFood, vegMode).map((p) => (
                       <button
                         key={p.id}
                         className="card product-card food-order-card"
@@ -1755,11 +1687,11 @@ export default function HomePage() {
                   </div>
                 </section>
               )}
-              {!search && budgetFood.length > 0 && (
+              {!search && vegOnly(budgetFood, vegMode).length > 0 && (
                 <section className="featured-section section-tint tint-mint">
                   <h3 className="section-title">💸 99 Store</h3>
                   <div className="featured-row">
-                    {budgetFood.map((p) => (
+                    {vegOnly(budgetFood, vegMode).map((p) => (
                       <button
                         key={p.id}
                         className="card product-card food-order-card"
@@ -1776,11 +1708,11 @@ export default function HomePage() {
                   </div>
                 </section>
               )}
-              {!search && homeSections.showRecentlyViewed && recentFood.length > 0 && (
+              {!search && homeSections.showRecentlyViewed && vegOnly(recentFood, vegMode).length > 0 && (
                 <section className="featured-section section-tint tint-sky">
                   <h3 className="section-title">👀 Recently Viewed</h3>
                   <div className="featured-row">
-                    {recentFood.map((p) => (
+                    {vegOnly(recentFood, vegMode).map((p) => (
                       <button
                         key={p.id}
                         className="card product-card food-order-card"
@@ -1803,9 +1735,9 @@ export default function HomePage() {
             <section className="dish-results">
               <div className="row between dish-results-head">
                 <h3 className="section-title">
-                  {dishResultsLoading ? 'Finding dishes…' : dishResults.length > 0 ? (dishHint.alternative ? `No exact match for "${search.trim()}". You may like these` : `Dishes matching "${search.trim()}"${dishHint.hint ? ` (showing “${dishHint.hint}”)` : ''}`) : ''}
+                  {dishResultsLoading ? 'Finding dishes…' : shownDishes.length > 0 ? (dishHint.alternative ? `No exact match for "${search.trim()}". You may like these` : `Dishes matching "${search.trim()}"${dishHint.hint ? ` (showing “${dishHint.hint}”)` : ''}`) : ''}
                 </h3>
-                {(dishResults.length > 0 || foodVeg !== 'all' || foodBudgetOnly || foodRatingOnly || foodOffersOnly) && (
+                {(shownDishes.length > 0 || foodVeg !== 'all' || foodBudgetOnly || foodRatingOnly || foodOffersOnly) && (
                   <button
                     className={`filter-toggle-btn${showFoodFilters ? ' active' : ''}`}
                     onClick={() => setShowFoodFilters((v) => !v)}
@@ -1850,11 +1782,11 @@ export default function HomePage() {
                 </div>
               )}
 
-              {dishResultsLoading && dishResults.length === 0 ? (
+              {dishResultsLoading && shownDishes.length === 0 ? (
                 <GridSkeleton count={4} />
-              ) : dishResults.length > 0 ? (
+              ) : shownDishes.length > 0 ? (
                 <div className="product-grid">
-                  {dishResults.map((p) => (
+                  {shownDishes.map((p) => (
                     <SearchDishCard
                       key={p.id}
                       product={p}
@@ -1878,7 +1810,9 @@ export default function HomePage() {
                   ? `Hotels serving ${selectedDish.name}`
                   : search
                     ? 'Restaurants'
-                    : 'All hotels & restaurants'}
+                    : filtersOn && hotels.length > 0
+                      ? `${listedHotels.length} restaurant${listedHotels.length === 1 ? '' : 's'}${hotelsHasMore ? ' so far' : ''}`
+                      : 'All hotels & restaurants'}
             </h3>
             {!tier && selectedDish && (
               <button className="chip-clear" onClick={() => setDishKeySel(null)} aria-label="Clear dish filter">
@@ -1886,6 +1820,16 @@ export default function HomePage() {
               </button>
             )}
           </div>
+          {hotels.length > 0 && (
+            <FoodFilterBar filters={foodFilters} onChange={setFoodFilters} onOpenSort={() => setSortOpen(true)} hasLocation={!!customerAt} />
+          )}
+          <FoodSortSheet
+            open={sortOpen}
+            value={foodFilters.sort}
+            hasLocation={!!customerAt}
+            onPick={(sort) => setFoodFilters((f) => ({ ...f, sort }))}
+            onClose={() => setSortOpen(false)}
+          />
           {(hotelsLoading && hotels.length === 0) || dishPending ? (
             <ListSkeleton count={4} height={220} />
           ) : hotelsError && hotels.length === 0 ? (
@@ -1900,21 +1844,43 @@ export default function HomePage() {
             </p>
           ) : (
             <>
-              <div className="hotel-grid">
-                {orderedHotels.map((h, i) => (
-                  <HotelCard
-                    key={h.id}
-                    priority={i < 2}
-                    onIntent={() => cityId && prefetchHotelMenu(h.id, cityId)}
-                    vendor={h}
-                    slots={hotelExtras.slots[h.id]}
-                    rating={hotelExtras.ratings[h.id] ?? 0}
-                    topItems={hotelExtras.topItems[h.id]}
-                    matches={dishServing?.matches[h.id]}
-                    onClick={() => navigate(`/hotel/${h.id}?name=${encodeURIComponent(h.name)}`)}
-                  />
-                ))}
-              </div>
+              {listedHotels.length === 0 ? (
+                <div className="center-pad food-filter-empty">
+                  <p className="muted">No restaurants match these filters{hotelsHasMore ? ' yet' : ''}.</p>
+                  <button className="btn btn-outline btn-sm" onClick={() => setFoodFilters(DEFAULT_FOOD_FILTERS)}>
+                    Clear filters
+                  </button>
+                </div>
+              ) : (
+                <div className="hotel-grid rest-grid">
+                  {listedHotels.map((h, i) => {
+                    const hs = hotelExtras.slots[h.id];
+                    const hours = hs?.length
+                      ? hs.map((x) => `${clockLabel(x.start_time)} - ${clockLabel(x.end_time)}`).join(', ')
+                      : h.opening_time && h.closing_time
+                        ? `${clockLabel(h.opening_time)} - ${clockLabel(h.closing_time)}`
+                        : null;
+                    const matches = dishServing?.matches[h.id];
+                    return (
+                      <RestaurantCard
+                        key={h.id}
+                        priority={i < 2}
+                        vendor={h}
+                        isOpen={hotelOpenNow(h)}
+                        rating={hotelExtras.ratings[h.id] ?? 0}
+                        distanceKm={distancesKm[h.id] ?? null}
+                        offerText={promoCoupon ? couponHeadline(promoCoupon) : null}
+                        hoursLabel={hours}
+                        topItems={hotelExtras.topItems[h.id]}
+                        onIntent={() => cityId && prefetchHotelMenu(h.id, cityId)}
+                        onClick={() => navigate(`/hotel/${h.id}?name=${encodeURIComponent(h.name)}`)}
+                      >
+                        {matches && matches.length > 0 && <DishMatches items={matches} />}
+                      </RestaurantCard>
+                    );
+                  })}
+                </div>
+              )}
               {hotelsHasMore && (
                 <div ref={hotelSentinel} className="center-pad">
                   {hotelsMore ? (
@@ -1958,42 +1924,23 @@ export default function HomePage() {
         }}
       />
 
-      <Modal
+      <OfferCelebrationModal
         open={!!coupon}
-        onClose={() => {
-          setCoupon(null);
-          maybeShowRating();
+        headline={coupon ? couponHeadline(coupon) : ''}
+        terms={(() => {
+          if (!coupon) return '';
+          const head = couponHeadline(coupon);
+          const full = couponTerms(coupon, walletPercent);
+          return (full.startsWith(head) ? full.slice(head.length).replace(/^\s*·\s*/, '') : full) || 'On your next order';
+        })()}
+        code={coupon?.code ?? ''}
+        ctaLabel={isHotels ? 'Start ordering' : 'Start shopping'}
+        onCopyCode={(code) => {
+          void navigator.clipboard?.writeText(code);
+          toast(`Coupon code ${code} copied to clipboard!`);
         }}
-      >
-        {coupon && (
-          <div className="center-col">
-            <Tag size={48} className="text-orange" />
-            <h2>Special Offer For You!</h2>
-            <p className="muted center">{couponTerms(coupon, walletPercent)}</p>
-            <button
-              className="coupon-code"
-              onClick={() => {
-                void navigator.clipboard?.writeText(coupon.code);
-                toast(`Coupon code ${coupon.code} copied to clipboard!`);
-                setCoupon(null);
-                maybeShowRating();
-              }}
-            >
-              <span>{coupon.code}</span>
-              <Copy size={18} />
-            </button>
-            <button
-              className="btn btn-primary w-full"
-              onClick={() => {
-                setCoupon(null);
-                maybeShowRating();
-              }}
-            >
-              Start Shopping
-            </button>
-          </div>
-        )}
-      </Modal>
+        onClose={closeCoupon}
+      />
 
       <Modal open={showRating} onClose={() => setShowRating(false)}>
         <div className="center-col">

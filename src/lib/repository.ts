@@ -2,6 +2,7 @@
 import { isStoreVendor } from './storeVendor';
 import { supabase } from './supabase';
 import { learnSearchWord } from './searchAi';
+import { vegFlagOf } from './foodListing';
 import { useSession } from '../store/session';
 import { clearCartDirectly, useCart, type AddToCartResult } from '../store/cart';
 import type {
@@ -626,7 +627,23 @@ async function primeAverageRatings(vendorIds: string[]) {
   for (const id of missing) {
     const s = sums.get(id);
     cacheSet(`rating:${id}`, s ? s.total / s.n : 0);
+    cacheSet(`ratingCount:${id}`, s ? s.n : 0);
   }
+}
+
+/** Average rating and number of ratings for a hotel (0 / 0 when it has none yet), for its info card. */
+export async function getVendorRatingSummary(vendorId: string): Promise<{ average: number; count: number }> {
+  if (cacheGet<number>(`ratingCount:${vendorId}`) === null) {
+    // An average cached by an older lookup has no count: look both up again.
+    cache.delete(`rating:${vendorId}`);
+    await primeAverageRatings([vendorId]);
+  }
+  return { average: cacheGet<number>(`rating:${vendorId}`) ?? 0, count: cacheGet<number>(`ratingCount:${vendorId}`) ?? 0 };
+}
+
+/** Up to 30 hotels of one price tier, for that tier's shelf on the food home ("See all" opens the full list). */
+export function getHotelsByTier(cityId: string, tier: PriceTier, forceRefresh = false): Promise<Vendor[]> {
+  return getHotels(cityId, null, 30, 0, forceRefresh, null, tier);
 }
 
 export async function getVendorAverageRating(vendorId: string): Promise<number> {
@@ -1028,7 +1045,7 @@ const GROCERY_PRODUCT_COLS =
   'product_variants(id,label,is_active,product_variant_city_stock(price,stock_qty,is_available,is_active,city_id)),' +
   CITY_STOCK_EMBED;
 const HOTEL_PRODUCT_COLS =
-  'id,category_id,vendor_id,name,description,image_url,price,mrp,unit,stock_qty,is_available,is_active,is_featured,available_from,available_until,' +
+  'id,category_id,vendor_id,name,description,image_url,price,mrp,unit,stock_qty,is_available,is_active,is_featured,is_veg,food_type,available_from,available_until,' +
   CITY_STOCK_EMBED;
 // Cart lines can hold grocery and hotel items.
 const CART_PRODUCT_COLS =
@@ -1107,6 +1124,8 @@ function resolveProduct(
     effectiveIsAvailable: available,
     variants: resolveVariants(prod, cityId),
     stockLoadFailed: isGrocery && stockLoadFailed,
+    // Hotel dishes: veg / non-veg mark (Veg mode, menu chips, the green / red dot).
+    ...(isGrocery ? {} : { isVeg: vegFlagOf(prod.is_veg, prod.food_type) }),
   };
 }
 
@@ -1683,7 +1702,7 @@ export async function getSimilarFoodItems(productId: string, cityId: string, lim
 
 // Only what the menu tabs need to know which categories have something orderable right now.
 const HOTEL_AVAILABILITY_COLS =
-  'id,category_id,vendor_id,name,price,is_available,is_active,available_from,available_until,' + CITY_STOCK_EMBED;
+  'id,category_id,vendor_id,name,price,is_available,is_active,is_featured,is_veg,food_type,available_from,available_until,' + CITY_STOCK_EMBED;
 
 /**
  * Every active item of a hotel (no descriptions/images), with this city's availability, so the menu
