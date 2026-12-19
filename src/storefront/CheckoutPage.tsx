@@ -24,7 +24,7 @@ export default function CheckoutPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
-  const [payment, setPayment] = useState<'upi' | 'cash'>('upi');
+  const [payment, setPayment] = useState<'upi' | 'cash'>(sf.rules.upi ? 'upi' : 'cash');
   const [notes, setNotes] = useState('');
   const [placing, setPlacing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -161,12 +161,16 @@ export default function CheckoutPage() {
 
             <div className="sf-card">
               <h3>Payment</h3>
-              <label className="sf-radio">
-                <input type="radio" name="pay" checked={payment === 'upi'} onChange={() => setPayment('upi')} /> <span>UPI (pay now)</span>
-              </label>
-              <label className="sf-radio">
-                <input type="radio" name="pay" checked={payment === 'cash'} onChange={() => setPayment('cash')} /> <span>Cash on delivery</span>
-              </label>
+              {sf.rules.upi && (
+                <label className="sf-radio">
+                  <input type="radio" name="pay" checked={payment === 'upi'} onChange={() => setPayment('upi')} /> <span>UPI (pay now)</span>
+                </label>
+              )}
+              {sf.rules.cash && (
+                <label className="sf-radio">
+                  <input type="radio" name="pay" checked={payment === 'cash'} onChange={() => setPayment('cash')} /> <span>Cash on delivery</span>
+                </label>
+              )}
             </div>
 
             <div className="sf-card">
@@ -178,8 +182,9 @@ export default function CheckoutPage() {
               )}
               {quoteError && <p className="sf-error">{quoteError}</p>}
               {quote && !quote.accepting_orders && <p className="sf-error">{quote.closed_reason}</p>}
+              {quote?.problem && <p className="sf-error">{quote.problem}</p>}
               {error && <p className="sf-error">{error}</p>}
-              <button className="sf-btn" disabled={!!placing || !quote || !quote.accepting_orders || !addressId} onClick={place}>
+              <button className="sf-btn" disabled={!!placing || !quote || !quote.accepting_orders || !!quote.problem || !addressId} onClick={place}>
                 {placing ?? (quote ? `Place order • ${rupees(quote.total, 2)}` : 'Place order')}
               </button>
               <p className="sf-muted sf-small">Delivered by Sndmart riders.</p>

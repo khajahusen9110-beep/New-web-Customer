@@ -108,9 +108,9 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
   useEffect(() => {
     if (!sf) return;
     useSfCart.getState().useStorefront(sf.id);
-    document.title = `${sf.vendor.name} - order online`;
+    document.title = sf.seo_title || `${sf.vendor.name} - order online`;
     const meta = document.querySelector('meta[name="description"]');
-    meta?.setAttribute('content', `Order from ${sf.vendor.name} directly${sf.tagline ? `: ${sf.tagline}` : ''}. Delivered by Sndmart.`);
+    meta?.setAttribute('content', sf.seo_description || `Order from ${sf.vendor.name} directly${sf.tagline ? `: ${sf.tagline}` : ''}. Delivered by Sndmart.`);
   }, [sf]);
 
   const style = useMemo(() => ({ '--sf-primary': sf?.theme?.primary_color || '#e23744' }) as CSSProperties, [sf]);

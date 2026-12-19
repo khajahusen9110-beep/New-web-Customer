@@ -61,3 +61,8 @@
   .sf-noprint, .sf-badge, .sf-header { display: none !important; }
   .sf { background: #fff; }
 }
+
+.sf-announce { background: var(--sf-primary); color: #fff; text-align: center; font-weight: 700; font-size: 13px; padding: 8px 12px; }
+.sf-contact { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+.sf-contact a { border: 1px solid var(--outline); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; text-decoration: none; background: #fff; }
+.sf-about p { white-space: pre-line; margin: 0; color: var(--text-2); }

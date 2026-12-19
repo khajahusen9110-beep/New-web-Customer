@@ -25,6 +25,12 @@ export interface Storefront {
   closed_reason: string | null;
   delivery: { mode: 'free' | 'fixed' | 'free_above'; fee: number; free_above: number | null };
   vendor: StorefrontVendor;
+  about: string | null;
+  announcement: string | null;
+  seo_title: string | null;
+  seo_description: string | null;
+  contact: { phone: string | null; whatsapp: string | null; instagram: string | null; facebook: string | null };
+  rules: { min_order: number; radius_km: number | null; cash: boolean; upi: boolean; open_time: string | null; close_time: string | null };
 }
 
 export interface MenuVariant { id: string; label: string; price: number }
@@ -49,6 +55,11 @@ export interface Quote {
   distance_km: number;
   accepting_orders: boolean;
   closed_reason: string | null;
+  /** The hotel's own limit this cart does not meet yet (minimum order, km limit), or null. */
+  problem: string | null;
+  min_order: number;
+  cash: boolean;
+  upi: boolean;
 }
 
 export interface WebsiteOrder {

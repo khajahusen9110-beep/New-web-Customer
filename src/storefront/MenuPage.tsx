@@ -6,6 +6,17 @@ import { getStorefrontMenu, type MenuCategory, type MenuItem } from './api';
 import { cartCount, cartSubtotal, lineKey, useSfCart } from './cart';
 import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
 
+/** "18:00:00" -> "6:00 PM" */
+function clock(t: string | null): string {
+  if (!t) return '';
+  const [h, m] = t.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** Digits for tel: / wa.me links (an Indian 10-digit number gets 91 in front for WhatsApp). */
+const digits = (p: string) => p.replace(/\D/g, '');
+const waNumber = (p: string) => (digits(p).length === 10 ? `91${digits(p)}` : digits(p));
+
 function VegMark({ veg }: { veg: boolean | null }) {
   if (veg === null) return null;
   return <span className={`sf-veg ${veg ? 'veg' : 'nonveg'}`} aria-label={veg ? 'Veg' : 'Non-veg'} />;
@@ -91,6 +102,7 @@ export default function MenuPage() {
   return (
     <>
       <SfHeader />
+      {sf.announcement && <div className="sf-announce">{sf.announcement}</div>}
       {sf.vendor.banner_url && <img src={sf.vendor.banner_url} alt="" className="sf-banner" />}
       <SfPage>
         <section className="sf-hero">
@@ -100,7 +112,36 @@ export default function MenuPage() {
           <div className="sf-chips">
             <span className="sf-chip">Direct rate</span>
             <span className="sf-chip">{deliveryText}</span>
+            {sf.rules.min_order > 0 && <span className="sf-chip">Minimum order {rupees(sf.rules.min_order)}</span>}
+            {sf.rules.radius_km != null && <span className="sf-chip">Delivers up to {sf.rules.radius_km} km</span>}
+            {sf.rules.open_time && (
+              <span className="sf-chip">
+                Orders {clock(sf.rules.open_time)} to {clock(sf.rules.close_time)}
+              </span>
+            )}
+            {!sf.rules.cash && <span className="sf-chip">UPI only</span>}
+            {!sf.rules.upi && <span className="sf-chip">Cash on delivery only</span>}
           </div>
+          {(sf.contact.phone || sf.contact.whatsapp || sf.contact.instagram || sf.contact.facebook) && (
+            <div className="sf-contact">
+              {sf.contact.phone && <a href={`tel:${digits(sf.contact.phone)}`}>Call</a>}
+              {sf.contact.whatsapp && (
+                <a href={`https://wa.me/${waNumber(sf.contact.whatsapp)}`} target="_blank" rel="noopener noreferrer">
+                  WhatsApp
+                </a>
+              )}
+              {sf.contact.instagram && (
+                <a href={sf.contact.instagram} target="_blank" rel="noopener noreferrer">
+                  Instagram
+                </a>
+              )}
+              {sf.contact.facebook && (
+                <a href={sf.contact.facebook} target="_blank" rel="noopener noreferrer">
+                  Facebook
+                </a>
+              )}
+            </div>
+          )}
           {!sf.accepting_orders && <div className="sf-closed">{sf.closed_reason ?? 'Not taking orders right now.'}</div>}
         </section>
         <input className="sf-search" placeholder="Search the menu" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -119,6 +160,12 @@ export default function MenuPage() {
               ))}
             </section>
           ))
+        )}
+        {sf.about && (
+          <section className="sf-card sf-about">
+            <h3>About {sf.vendor.name}</h3>
+            <p>{sf.about}</p>
+          </section>
         )}
       </SfPage>
       {cartCount(lines) > 0 && (
