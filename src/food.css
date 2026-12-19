@@ -75,6 +75,14 @@
 .shelf-see-all-circle { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--primary-container); color: var(--primary); }
 .tier-luxury .shelf-see-all { background: #17120a; border-color: #b8913a; color: #ffe7a3; }
 .tier-luxury .shelf-see-all-circle { background: #ffd84d; color: #241a04; }
+@media (max-width: 479px) {
+  .shelf-banner { gap: 10px; padding: 12px; }
+  .shelf-icon { width: 40px; height: 40px; border-radius: 12px; }
+  .shelf-text strong { font-size: 19px; white-space: nowrap; }
+  .shelf-tagline { font-size: 12.5px; }
+  .shelf-band { font-size: 11px; }
+  .shelf-cta { padding: 7px 10px; font-size: 12px; }
+}
 @media (min-width: 900px) {
   .shelf-card { width: 260px; }
   .shelf-text strong { font-size: 26px; }
@@ -169,12 +177,13 @@
   .dish-row-img { height: 136px; }
 }
 
-.menu-fab { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 60; display: inline-flex; align-items: center; gap: 8px; padding: 13px 20px; border-radius: 999px; background: #17161c; color: #fff; font-weight: 800; font-size: 15px; box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.55); transition: transform 0.15s, bottom 0.2s; }
+.menu-fab { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 95; display: inline-flex; align-items: center; gap: 8px; padding: 13px 20px; border-radius: 999px; background: #17161c; color: #fff; font-weight: 800; font-size: 15px; box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.55); transition: transform 0.15s, bottom 0.2s; }
 .menu-fab:hover { transform: translateY(-2px); }
-.menu-fab.raised { bottom: calc(96px + env(safe-area-inset-bottom)); }
+/* Above the floating cart bar (with its free-delivery strip) when the cart has items. */
+.menu-fab.raised { bottom: calc(132px + env(safe-area-inset-bottom)); }
 @media (min-width: 900px) {
   .menu-fab { bottom: 28px; right: max(28px, calc(50vw - 560px)); }
-  .menu-fab.raised { bottom: 110px; }
+  .menu-fab.raised { bottom: 140px; }
 }
 .menu-sheet-list { display: flex; flex-direction: column; }
 .menu-sheet-item { display: flex; align-items: center; justify-content: space-between; padding: 13px 4px; border-bottom: 1px solid var(--outline-soft); font-weight: 600; }
@@ -232,3 +241,8 @@
 .unlock-banner-text small { font-size: 13px; opacity: 0.92; }
 .unlock-nudge { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 9px 12px; border-radius: 12px; background: rgba(14, 159, 110, 0.09); border: 1px solid rgba(14, 159, 110, 0.35); color: #0f766e; font-size: 13.5px; font-weight: 700; }
 .unlock-nudge svg { color: #0e9f6e; flex: none; }
+
+/* Wide screens: a shorter restaurant photo, so the info card and dishes show without scrolling. */
+@media (min-width: 900px) {
+  .hotel-block .hotel-hero { aspect-ratio: auto; height: 320px; }
+}
