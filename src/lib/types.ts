@@ -103,6 +103,9 @@ export interface Product {
   is_featured?: boolean | null;
   available_from?: string | null;
   available_until?: string | null;
+  /** Hotel dishes: veg mark (true = veg, false = non-veg); food_type is the older free-text form. */
+  is_veg?: boolean | null;
+  food_type?: string | null;
   /** Shops: extra charge per piece when the customer customises, and the smallest order */
   custom_extra_charge?: number | null;
   min_order_qty?: number | null;
