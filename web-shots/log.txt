@@ -1,0 +1,24 @@
+ok phone_08_offer_popup
+pageerror: Failed to execute 'writeText' on 'Clipboard': Write permission denied.
+ok phone_08b_offer_popup_copied
+ok phone_01_food_home
+ok phone_01b_whats_on_your_mind
+ok phone_02_budget_luxury
+ok phone_03_budget_medium_low
+ok phone_04_restaurant_list
+ok phone_05_filters_on
+ok phone_06_sort_sheet
+ok phone_06b_sorted_by_distance
+ok phone_07_veg_mode_on
+ok phone_09_see_all_luxury
+ok phone_10_restaurant_page
+ok phone_11_menu_dishes
+ok phone_12_free_delivery_unlocked
+ok phone_13_unlock_nudge
+FAIL menu: locator.click: Timeout 30000ms exceeded.
+ok desktop_05_offer_popup
+ok desktop_01_food_home
+ok desktop_02_budget_shelves
+ok desktop_03_restaurant_list
+ok desktop_04_restaurant_page
+ok desktop_06_free_delivery_unlocked
