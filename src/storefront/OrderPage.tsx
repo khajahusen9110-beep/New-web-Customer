@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { CenterSpinner, ErrorCard } from '../components/ui';
-import { rupees, shortDateTime } from '../lib/utils';
+import { CenterSpinner, ErrorCard, toast } from '../components/ui';
+import { errorMessage, rupees, shortDateTime } from '../lib/utils';
+import { useSession } from '../store/session';
 import { getWebsiteOrder, type QuoteLine, type WebsiteOrder } from './api';
+import { payWebsiteOrder } from './pay';
 import { SfHeader, SfPage } from './StorefrontApp';
 
 const STEPS: Record<string, string> = {
@@ -20,6 +22,9 @@ export default function OrderPage() {
   const { id = '' } = useParams();
   const [order, setOrder] = useState<(WebsiteOrder & { order_items: QuoteLine[] }) | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [paying, setPaying] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  const { userPhone, userEmail } = useSession();
 
   useEffect(() => {
     let alive = true;
@@ -33,7 +38,22 @@ export default function OrderPage() {
       alive = false;
       clearInterval(t);
     };
-  }, [id]);
+  }, [id, reload]);
+
+  async function pay(o: WebsiteOrder) {
+    setPaying('Opening UPI payment…');
+    try {
+      const paid = await payWebsiteOrder({ orderId: o.id, orderNumber: o.order_number, phone: userPhone, email: userEmail, onStep: setPaying });
+      if (paid !== true) toast(paid);
+    } catch (e) {
+      toast(errorMessage(e, 'Could not start the payment. Please try again.'));
+    } finally {
+      setPaying(null);
+      setReload((n) => n + 1);
+    }
+  }
+
+  const unpaid = !!order && order.payment_method === 'upi' && order.payment_status !== 'paid' && ['pending', 'confirmed'].includes(order.status);
 
   return (
     <>
@@ -49,8 +69,13 @@ export default function OrderPage() {
           <div className="sf-card">
             <h3>Order #{order.order_number}</h3>
             <p className="sf-status">{STEPS[order.status] ?? order.status}</p>
-            {order.payment_method === 'upi' && order.payment_status !== 'paid' && ['pending', 'confirmed'].includes(order.status) && (
-              <p className="sf-error">Payment not received yet. If money left your account, it will update here in a few minutes.</p>
+            {unpaid && (
+              <>
+                <p className="sf-error">Payment not received yet. If money left your account, it will update here in a few minutes.</p>
+                <button className="sf-btn" disabled={!!paying} onClick={() => pay(order)}>
+                  {paying ?? `Pay ${rupees(order.total_amount, 2)} by UPI`}
+                </button>
+              </>
             )}
             {order.order_items.map((l, i) => (
               <div key={i} className="sf-line">

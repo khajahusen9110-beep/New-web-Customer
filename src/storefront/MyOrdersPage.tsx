@@ -10,13 +10,14 @@ import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
 export default function MyOrdersPage() {
   const sf = useStorefront();
   const isLoggedIn = useSession((s) => s.isLoggedIn);
+  const userId = useSession((s) => s.userId);
   const [orders, setOrders] = useState<WebsiteOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isLoggedIn) return;
-    getMyWebsiteOrders(sf.id).then(setOrders).catch((e: Error) => setError(e.message));
-  }, [isLoggedIn, sf.id]);
+    if (!isLoggedIn || !userId) return;
+    getMyWebsiteOrders(sf.id, userId).then(setOrders).catch((e: Error) => setError(e.message));
+  }, [isLoggedIn, userId, sf.id]);
 
   return (
     <>

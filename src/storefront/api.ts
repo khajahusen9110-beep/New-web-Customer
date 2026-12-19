@@ -64,6 +64,7 @@ export interface Quote {
 
 export interface WebsiteOrder {
   id: string;
+  customer_id: string;
   order_number: string;
   status: string;
   payment_method: string;
@@ -118,7 +119,7 @@ export async function placeWebsiteOrder(p: {
   return row;
 }
 
-const ORDER_COLS = 'id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at';
+const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at';
 
 export async function getWebsiteOrder(orderId: string): Promise<(WebsiteOrder & { order_items: QuoteLine[] }) | null> {
   const { data, error } = await supabase
@@ -131,11 +132,13 @@ export async function getWebsiteOrder(orderId: string): Promise<(WebsiteOrder & 
 }
 
 /** This customer's orders from this website, newest first. */
-export async function getMyWebsiteOrders(storefrontId: string): Promise<WebsiteOrder[]> {
+export async function getMyWebsiteOrders(storefrontId: string, customerId: string): Promise<WebsiteOrder[]> {
+  // Filter by customer as well: a signed-in hotel owner or admin can read other people's orders, which are not "mine".
   const { data, error } = await supabase
     .from('orders')
     .select(ORDER_COLS)
     .eq('storefront_id', storefrontId)
+    .eq('customer_id', customerId)
     .order('created_at', { ascending: false })
     .limit(20);
   if (error) throw new Error(errorMessage(error, 'Could not load your orders.'));

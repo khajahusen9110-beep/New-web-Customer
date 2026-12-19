@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AddressPickerModal } from '../components/AddressPickerModal';
 import { BillRow, Spinner, toast } from '../components/ui';
-import { createRazorpayOrder, getAddresses, getCity, syncRazorpayPayment, verifyRazorpayPayment } from '../lib/repository';
-import { openUpiCheckout } from '../lib/razorpay';
+import { getAddresses, getCity, getCodAdvanceQuote } from '../lib/repository';
 import type { CustomerAddress } from '../lib/types';
 import { errorMessage, rupees } from '../lib/utils';
 import { useSession } from '../store/session';
 import { getWebsiteQuote, placeWebsiteOrder, type Quote } from './api';
 import { cartSubtotal, useSfCart } from './cart';
+import { payWebsiteOrder } from './pay';
 import SfLogin from './SfLogin';
 import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
 
@@ -59,18 +59,20 @@ export default function CheckoutPage() {
     };
   }, [isLoggedIn, sf.id, addressId, items]);
 
-  async function payUpi(orderId: string, orderNumber: string) {
-    setPlacing('Opening UPI payment…');
-    const rp = await createRazorpayOrder(orderId);
-    const result = await openUpiCheckout({ order: rp, orderNumber, phone: userPhone, email: userEmail });
-    if (result.kind === 'success') {
-      setPlacing('Checking payment…');
-      await verifyRazorpayPayment({ orderId, razorpayOrderId: result.orderId, razorpayPaymentId: result.paymentId, razorpaySignature: result.signature });
+  // Cash on Delivery can need an advance paid online (same city rule as the Sndmart app): show it before the order is placed.
+  const [codAdvance, setCodAdvance] = useState({ advance: 0, rest: 0 });
+  useEffect(() => {
+    const total = quote?.total ?? 0;
+    if (payment !== 'cash' || total <= 1 || !sf.vendor.city_id) {
+      setCodAdvance({ advance: 0, rest: 0 });
+      return;
     }
-    // Ask Razorpay as well: the payment may have gone through even if the window was closed.
-    const status = await syncRazorpayPayment(orderId);
-    if (result.kind !== 'success' && status !== 'paid') toast(result.kind === 'error' ? result.message : 'Payment not finished. You can pay from the order page.');
-  }
+    let alive = true;
+    getCodAdvanceQuote(sf.vendor.city_id, total).then((a) => alive && setCodAdvance(a));
+    return () => {
+      alive = false;
+    };
+  }, [payment, quote?.total, sf.vendor.city_id]);
 
   async function place() {
     if (!addressId) return setError('Please add a delivery address.');
@@ -82,7 +84,8 @@ export default function CheckoutPage() {
       // UPI orders, and cash orders that need an advance paid online, are paid now.
       if (order.payment_method === 'upi' && order.payment_status !== 'paid') {
         try {
-          await payUpi(order.id, order.order_number);
+          const paid = await payWebsiteOrder({ orderId: order.id, orderNumber: order.order_number, phone: userPhone, email: userEmail, onStep: setPlacing });
+          if (paid !== true) toast(paid);
         } catch (e) {
           toast(errorMessage(e, 'Could not start the payment. You can pay from the order page.'));
         }
@@ -171,6 +174,11 @@ export default function CheckoutPage() {
                   <input type="radio" name="pay" checked={payment === 'cash'} onChange={() => setPayment('cash')} /> <span>Cash on delivery</span>
                 </label>
               )}
+              {payment === 'cash' && codAdvance.advance > 0 && (
+                <p className="sf-muted sf-small">
+                  This order needs {rupees(codAdvance.advance, 2)} paid now by UPI; the rest, {rupees(codAdvance.rest, 2)}, is paid in cash on delivery.
+                </p>
+              )}
             </div>
 
             <div className="sf-card">
@@ -185,7 +193,12 @@ export default function CheckoutPage() {
               {quote?.problem && <p className="sf-error">{quote.problem}</p>}
               {error && <p className="sf-error">{error}</p>}
               <button className="sf-btn" disabled={!!placing || !quote || !quote.accepting_orders || !!quote.problem || !addressId} onClick={place}>
-                {placing ?? (quote ? `Place order • ${rupees(quote.total, 2)}` : 'Place order')}
+                {placing ??
+                  (!quote
+                    ? 'Place order'
+                    : payment === 'cash' && codAdvance.advance > 0
+                      ? `Pay ${rupees(codAdvance.advance, 2)} advance & place order`
+                      : `Place order • ${rupees(quote.total, 2)}`)}
               </button>
               <p className="sf-muted sf-small">Delivered by Sndmart riders.</p>
             </div>
