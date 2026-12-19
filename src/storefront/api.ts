@@ -39,6 +39,10 @@ export interface Storefront {
   status: 'live' | 'paused' | 'draft';
   /** true when this is the hotel's secret preview of its draft */
   preview: boolean;
+  /** 'hotel' sells food (menu, veg marks); 'shop' sells products (MRP, pack size, brand) */
+  kind?: 'hotel' | 'shop';
+  /** the shop's Sndmart category, e.g. "Kirana & Grocery" (null for a hotel) */
+  category?: string | null;
   design: WebsiteDesign;
   url: string;
   tagline: string | null;
@@ -66,6 +70,15 @@ export interface MenuItem {
   food_type: string | null;
   price: number | null;
   variants: MenuVariant[];
+  /** shop items: the MRP, only when it is above the website price */
+  mrp?: number | null;
+  /** pack size such as "1 kg" or "500 g" */
+  unit?: string | null;
+  brand?: string | null;
+  /** the least the shop sells at once (for example 6 eggs) */
+  min_qty?: number;
+  /** cakes, gifts: the customer can write a message (name on the cake) */
+  custom?: { note_label: string; required: boolean; extra_charge: number } | null;
 }
 export interface MenuCategory { category_id: string | null; category: string; items: MenuItem[] }
 
@@ -98,9 +111,11 @@ export interface WebsiteOrder {
   advance_state: string | null;
   advance_total: number | null;
   created_at: string;
+  /** 'vendor' when the hotel or shop delivers this order itself */
+  delivery_by?: 'sndmart' | 'vendor' | null;
 }
 
-export interface CartLineInput { product_id: string; variant_id: string | null; quantity: number }
+export interface CartLineInput { product_id: string; variant_id: string | null; quantity: number; custom_note?: string | null }
 
 /** Finds the website for this host (or preview slug); null when there is none or it is switched off. */
 export async function getStorefront(hostOrSlug: string): Promise<Storefront | null> {
@@ -149,7 +164,7 @@ export async function placeWebsiteOrder(p: {
   return row;
 }
 
-const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at';
+const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at,delivery_by';
 
 export async function getWebsiteOrder(orderId: string): Promise<(WebsiteOrder & { order_items: QuoteLine[] }) | null> {
   const { data, error } = await supabase

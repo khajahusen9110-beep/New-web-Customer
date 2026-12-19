@@ -7,7 +7,7 @@ import type { CustomerAddress } from '../lib/types';
 import { errorMessage, rupees } from '../lib/utils';
 import { useSession } from '../store/session';
 import { getWebsiteQuote, placeWebsiteOrder, type Quote } from './api';
-import { cartSubtotal, useSfCart } from './cart';
+import { cartSubtotal, linePrice, useSfCart } from './cart';
 import { payWebsiteOrder } from './pay';
 import SfLogin from './SfLogin';
 import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
@@ -29,7 +29,10 @@ export default function CheckoutPage() {
   const [placing, setPlacing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const items = useMemo(() => lines.map((l) => ({ product_id: l.productId, variant_id: l.variantId, quantity: l.quantity })), [lines]);
+  const items = useMemo(
+    () => lines.map((l) => ({ product_id: l.productId, variant_id: l.variantId, quantity: l.quantity, custom_note: l.note?.trim() || null })),
+    [lines],
+  );
 
   // The address map starts in the hotel's city, and new addresses belong to it.
   useEffect(() => {
@@ -105,7 +108,7 @@ export default function CheckoutPage() {
         <SfPage>
           <p className="sf-muted">Your cart is empty.</p>
           <Link to="/" className="sf-btn">
-            See the menu
+            {sf.kind === 'shop' ? 'See the products' : 'See the menu'}
           </Link>
         </SfPage>
       </>
@@ -123,6 +126,7 @@ export default function CheckoutPage() {
               <span>
                 {l.name}
                 {l.label ? ` (${l.label})` : ''}
+                {l.note?.trim() ? <span className="sf-muted sf-small"> “{l.note.trim()}”</span> : null}
               </span>
               <div className="sf-stepper small">
                 <button onClick={() => setQuantity(l.key, l.quantity - 1)} aria-label="Less">
@@ -133,10 +137,10 @@ export default function CheckoutPage() {
                   +
                 </button>
               </div>
-              <span>{rupees(l.price * l.quantity)}</span>
+              <span>{rupees(linePrice(l) * l.quantity)}</span>
             </div>
           ))}
-          <textarea className="sf-input" rows={2} placeholder="Note for the hotel (optional)" value={notes} maxLength={200} onChange={(e) => setNotes(e.target.value)} />
+          <textarea className="sf-input" rows={2} placeholder={sf.kind === 'shop' ? 'Note for the shop (optional)' : 'Note for the hotel (optional)'} value={notes} maxLength={200} onChange={(e) => setNotes(e.target.value)} />
         </div>
 
         {!isLoggedIn ? (
@@ -185,7 +189,7 @@ export default function CheckoutPage() {
               <BillRow label="Items" value={rupees(subtotal, 2)} />
               <BillRow label="Delivery" value={quote ? (quote.delivery_fee > 0 ? rupees(quote.delivery_fee, 2) : 'Free') : '…'} />
               <BillRow label="To pay" value={quote ? rupees(quote.total, 2) : '…'} bold />
-              {quote && quote.lines.some((ql) => lines.find((l) => l.productId === ql.product_id && (l.variantId ?? null) === (ql.variant_id ?? null))?.price !== ql.unit_price) && (
+              {quote && quote.lines.some((ql) => (() => { const l = lines.find((x) => x.productId === ql.product_id && (x.variantId ?? null) === (ql.variant_id ?? null)); return !l || linePrice(l) !== ql.unit_price; })()) && (
                 <p className="sf-muted sf-small">Some rates changed since you added them; the total above has today's rates.</p>
               )}
               {quoteError && <p className="sf-error">{quoteError}</p>}

@@ -22,23 +22,39 @@ function VegMark({ veg }: { veg: boolean | null }) {
   return <span className={`sf-veg ${veg ? 'veg' : 'nonveg'}`} aria-label={veg ? 'Veg' : 'Non-veg'} />;
 }
 
-function ItemRow({ item, canOrder, showImage = true }: { item: MenuItem; canOrder: boolean; showImage?: boolean }) {
+function ItemRow({ item, canOrder, showImage = true, shop = false }: { item: MenuItem; canOrder: boolean; showImage?: boolean; shop?: boolean }) {
   const lines = useSfCart((s) => s.lines);
   const add = useSfCart((s) => s.add);
   const setQuantity = useSfCart((s) => s.setQuantity);
+  const setNote = useSfCart((s) => s.setNote);
   const [variantId, setVariantId] = useState<string | null>(item.variants[0]?.id ?? null);
   const variant = item.variants.find((v) => v.id === variantId) ?? null;
   const price = variant ? variant.price : item.price;
   const key = lineKey(item.id, variant?.id ?? null);
-  const qty = lines.find((l) => l.key === key)?.quantity ?? 0;
+  const line = lines.find((l) => l.key === key);
+  const qty = line?.quantity ?? 0;
+  const minQty = Math.max(1, item.min_qty ?? 1);
   if (price == null) return null;
+  // the MRP only means something next to the item's own price (a size has its own price)
+  const mrp = !variant && item.mrp != null && item.mrp > price ? item.mrp : null;
+  const facts = [item.brand, variant ? null : item.unit].filter(Boolean).join(' • ');
   return (
     <div className="sf-item">
       <div className="sf-item-text">
         <div className="sf-item-name">
-          <VegMark veg={item.is_veg} /> {item.name}
+          {!shop && <VegMark veg={item.is_veg} />} {item.name}
         </div>
-        <div className="sf-item-price">{rupees(price)}</div>
+        {facts && <div className="sf-item-facts">{facts}</div>}
+        <div className="sf-item-price">
+          {rupees(price)}
+          {mrp != null && (
+            <>
+              {' '}
+              <s className="sf-mrp">MRP {rupees(mrp)}</s> <span className="sf-off">{Math.round(((mrp - price) / mrp) * 100)}% off</span>
+            </>
+          )}
+        </div>
+        {minQty > 1 && <div className="sf-item-facts">Minimum {minQty}</div>}
         {item.description && <div className="sf-item-desc">{item.description}</div>}
         {item.variants.length > 1 && (
           <select className="sf-select" value={variantId ?? ''} onChange={(e) => setVariantId(e.target.value)} aria-label={`${item.name} size`}>
@@ -49,6 +65,16 @@ function ItemRow({ item, canOrder, showImage = true }: { item: MenuItem; canOrde
             ))}
           </select>
         )}
+        {item.custom && qty > 0 && (
+          <input
+            className="sf-input sf-note"
+            maxLength={300}
+            placeholder={`${item.custom.note_label}${item.custom.required ? '' : ' (optional)'}${item.custom.extra_charge > 0 ? `, +${rupees(item.custom.extra_charge)}` : ''}`}
+            value={line?.note ?? ''}
+            onChange={(e) => setNote(key, e.target.value)}
+            aria-label={`${item.custom.note_label} for ${item.name}`}
+          />
+        )}
       </div>
       <div className="sf-item-side">
         {showImage && item.image_url && <img src={item.image_url} alt="" loading="lazy" className="sf-item-img" />}
@@ -56,7 +82,17 @@ function ItemRow({ item, canOrder, showImage = true }: { item: MenuItem; canOrde
           (qty === 0 ? (
             <button
               className="sf-add"
-              onClick={() => add({ productId: item.id, variantId: variant?.id ?? null, name: item.name, label: variant?.label ?? '', price })}
+              onClick={() =>
+                add({
+                  productId: item.id,
+                  variantId: variant?.id ?? null,
+                  name: item.name,
+                  label: variant?.label ?? '',
+                  price,
+                  minQty,
+                  extra: item.custom?.extra_charge ?? 0,
+                })
+              }
             >
               ADD
             </button>
@@ -79,6 +115,7 @@ function ItemRow({ item, canOrder, showImage = true }: { item: MenuItem; canOrde
 export default function MenuPage() {
   const sf = useStorefront();
   const design = sf.design;
+  const shop = sf.kind === 'shop';
   const canOrder = useCanOrder();
   const previewToken = usePreviewToken();
   const [menu, setMenu] = useState<MenuCategory[] | null>(null);
@@ -136,7 +173,7 @@ export default function MenuPage() {
         if (design.hero.style === 'none') return null;
         const title = design.hero.title || sf.vendor.name;
         const subtitle = design.hero.subtitle || sf.tagline;
-        const button = design.hero.button_text || 'See the menu';
+        const button = design.hero.button_text || (shop ? 'Shop now' : 'See the menu');
         if (design.hero.style === 'banner')
           return (
             <section key={type} className="sf-hero-banner" style={heroImage ? { backgroundImage: `url("${heroImage}")` } : undefined}>
@@ -167,7 +204,7 @@ export default function MenuPage() {
       case 'featured':
         return featured.length > 0 ? (
           <section key={type} className="sf-featured">
-            <h2>Our specials</h2>
+            <h2>{shop ? 'Top picks' : 'Our specials'}</h2>
             <div className="sf-featured-row">
               {featured.map((i) => (
                 <div key={i.id} className="sf-featured-card">
@@ -182,10 +219,10 @@ export default function MenuPage() {
       case 'menu':
         return (
           <section key={type} id="sf-menu" className={`sf-menu sf-menu-${design.menu_style}`}>
-            {(design.show_search || design.show_veg_filter) && (
+            {(design.show_search || (design.show_veg_filter && !shop)) && (
               <div className="sf-menu-tools">
-                {design.show_search && <input className="sf-search" placeholder="Search the menu" value={query} onChange={(e) => setQuery(e.target.value)} />}
-                {design.show_veg_filter && (
+                {design.show_search && <input className="sf-search" placeholder={shop ? 'Search products' : 'Search the menu'} value={query} onChange={(e) => setQuery(e.target.value)} />}
+                {design.show_veg_filter && !shop && (
                   <label className="sf-veg-toggle">
                     <input type="checkbox" checked={vegOnly} onChange={(e) => setVegOnly(e.target.checked)} /> Veg only
                   </label>
@@ -204,7 +241,7 @@ export default function MenuPage() {
                   <h2>{c.category}</h2>
                   <div className="sf-cat-items">
                     {c.items.map((i) => (
-                      <ItemRow key={i.id} item={i} canOrder={canOrder} showImage={showImages} />
+                      <ItemRow key={i.id} item={i} canOrder={canOrder} showImage={showImages} shop={shop} />
                     ))}
                   </div>
                 </section>
@@ -236,7 +273,7 @@ export default function MenuPage() {
             <h3>Timings</h3>
             {sf.vendor.opening_time && sf.vendor.closing_time && (
               <p>
-                Hotel: {clock(sf.vendor.opening_time)} to {clock(sf.vendor.closing_time)}
+                {shop ? 'Shop' : 'Hotel'}: {clock(sf.vendor.opening_time)} to {clock(sf.vendor.closing_time)}
               </p>
             )}
             {sf.rules.open_time && (

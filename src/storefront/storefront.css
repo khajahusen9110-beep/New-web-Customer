@@ -24,6 +24,10 @@
 .sf-item-name { font-weight: 700; }
 .sf-item-price { margin: 2px 0; font-weight: 600; }
 .sf-item-desc { color: var(--muted); font-size: 13px; }
+.sf-item-facts { color: var(--muted); font-size: 12px; margin-top: 1px; }
+.sf-mrp { color: var(--muted); font-weight: 400; font-size: 12px; }
+.sf-off { color: #16a34a; font-size: 12px; font-weight: 600; }
+.sf-note { margin-top: 6px; font-size: 13px; padding: 6px 8px; }
 .sf-item-side { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 110px; }
 .sf-item-img { width: 110px; height: 90px; object-fit: cover; border-radius: 12px; }
 .sf-veg { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; border: 2px solid; }

@@ -5,21 +5,27 @@ import { errorMessage, rupees, shortDateTime } from '../lib/utils';
 import { useSession } from '../store/session';
 import { getWebsiteOrder, type QuoteLine, type WebsiteOrder } from './api';
 import { payWebsiteOrder } from './pay';
-import { SfHeader, SfPage } from './StorefrontApp';
+import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
 
-const STEPS: Record<string, string> = {
-  pending: 'Waiting for the hotel to accept',
-  confirmed: 'Accepted by the hotel',
-  preparing: 'Being prepared',
-  ready: 'Ready, a rider is on the way to the hotel',
-  out_for_delivery: 'On the way to you',
-  delivered: 'Delivered',
-  cancelled: 'Cancelled',
-  rejected: 'The hotel could not take this order',
-};
+/** What each order status means to the customer. who = "hotel" or "shop"; own = the seller delivers it itself. */
+function stepText(status: string, who: string, own: boolean): string {
+  switch (status) {
+    case 'pending': return `Waiting for the ${who} to accept`;
+    case 'confirmed': return `Accepted by the ${who}`;
+    case 'preparing': return who === 'shop' ? 'Being packed' : 'Being prepared';
+    case 'ready': return own ? `Ready, the ${who} will bring it to you` : `Ready, a rider is on the way to the ${who}`;
+    case 'out_for_delivery': return 'On the way to you';
+    case 'delivered': return 'Delivered';
+    case 'cancelled': return 'Cancelled';
+    case 'rejected': return `The ${who} could not take this order`;
+    default: return status;
+  }
+}
 
 export default function OrderPage() {
   const { id = '' } = useParams();
+  const sf = useStorefront();
+  const who = sf.kind === 'shop' ? 'shop' : 'hotel';
   const [order, setOrder] = useState<(WebsiteOrder & { order_items: QuoteLine[] }) | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState<string | null>(null);
@@ -68,7 +74,7 @@ export default function OrderPage() {
         ) : (
           <div className="sf-card">
             <h3>Order #{order.order_number}</h3>
-            <p className="sf-status">{STEPS[order.status] ?? order.status}</p>
+            <p className="sf-status">{stepText(order.status, who, order.delivery_by === 'vendor')}</p>
             {unpaid && (
               <>
                 <p className="sf-error">Payment not received yet. If money left your account, it will update here in a few minutes.</p>
@@ -100,7 +106,7 @@ export default function OrderPage() {
           </div>
         )}
         <Link to="/" className="sf-link-btn">
-          Back to the menu
+          {who === 'shop' ? 'Back to the shop' : 'Back to the menu'}
         </Link>
       </SfPage>
     </>
