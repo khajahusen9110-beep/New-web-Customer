@@ -192,7 +192,8 @@ export default function CheckoutPage() {
               {quote && !quote.accepting_orders && <p className="sf-error">{quote.closed_reason}</p>}
               {quote?.problem && <p className="sf-error">{quote.problem}</p>}
               {error && <p className="sf-error">{error}</p>}
-              <button className="sf-btn" disabled={!!placing || !quote || !quote.accepting_orders || !!quote.problem || !addressId} onClick={place}>
+              {sf.preview && <p className="sf-error">This is a preview. Ordering is off here.</p>}
+              <button className="sf-btn" disabled={sf.preview || !!placing || !quote || !quote.accepting_orders || !!quote.problem || !addressId} onClick={place}>
                 {placing ??
                   (!quote
                     ? 'Place order'

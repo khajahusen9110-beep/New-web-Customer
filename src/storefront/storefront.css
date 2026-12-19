@@ -66,3 +66,57 @@
 .sf-contact { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
 .sf-contact a { border: 1px solid var(--outline); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; text-decoration: none; background: #fff; }
 .sf-about p { white-space: pre-line; margin: 0; color: var(--text-2); }
+
+/* ---- design: colours, font and button shape come from the hotel's published design (CSS variables set in StorefrontApp) ---- */
+.sf { background: var(--sf-bg, #fafafa); color: var(--sf-text, var(--text)); }
+.sf-btn, .sf-add, .sf-stepper, .sf-cartbar { border-radius: var(--sf-radius, 12px); }
+.sf-preview-bar { position: sticky; top: 0; z-index: 30; background: #111827; color: #fff; font-size: 13px; font-weight: 700; text-align: center; padding: 8px 12px; }
+.sf-bleed { margin: 0 -16px; }
+
+/* banner styles */
+.sf-hero-banner { min-height: 260px; background: var(--sf-primary) center / cover no-repeat; display: flex; align-items: flex-end; }
+.sf-hero-shade { width: 100%; padding: 28px 20px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.65)); color: #fff; box-sizing: border-box; }
+.sf-hero-shade h1 { margin: 0 0 6px; font-size: 30px; line-height: 1.15; }
+.sf-hero-shade p { margin: 0 0 10px; font-size: 16px; opacity: 0.95; }
+.sf-hero-btn { width: auto; display: inline-block; padding: 11px 22px; }
+.sf-hero-split { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; align-items: center; padding: 28px 20px; max-width: 980px; margin: 0 auto; box-sizing: border-box; }
+.sf-hero-split h1 { font-size: 32px; margin: 0 0 8px; line-height: 1.1; }
+.sf-hero-split img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 18px; }
+@media (max-width: 640px) { .sf-hero-split { grid-template-columns: 1fr; } .sf-hero-split img { order: -1; } }
+
+/* specials, gallery */
+.sf-featured h2, .sf-gallery h2 { font-size: 18px; margin: 20px 0 8px; }
+.sf-featured-row { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+.sf-featured-card { flex: 0 0 150px; scroll-snap-align: start; background: #fff; border: 1px solid var(--outline-soft); border-radius: 14px; padding: 8px; color: #1e293b; }
+.sf-featured-card img { width: 100%; height: 100px; object-fit: cover; border-radius: 10px; }
+.sf-featured-name { font-weight: 700; font-size: 14px; margin-top: 6px; }
+.sf-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.sf-gallery-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; }
+
+/* menu styles */
+.sf-menu-tools { display: flex; gap: 10px; align-items: center; }
+.sf-menu-tools .sf-search { flex: 1; }
+.sf-veg-toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.sf-menu-grid .sf-cat-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.sf-menu-grid .sf-item { flex-direction: column-reverse; background: #fff; color: #1e293b; border: 1px solid var(--outline-soft); border-radius: 16px; padding: 12px; }
+.sf-menu-grid .sf-item-img { width: 100%; height: 140px; }
+.sf-menu-grid .sf-item-side { flex-direction: column; align-items: stretch; }
+.sf-menu-compact .sf-item { padding: 8px 0; }
+.sf-menu-compact .sf-item-desc { display: none; }
+
+/* layouts */
+.sf-layout-modern .sf-header { backdrop-filter: blur(8px); background: rgba(255, 255, 255, 0.92); }
+.sf-layout-modern .sf-cat h2 { font-size: 20px; }
+.sf-layout-minimal .sf-header { border-bottom-color: transparent; }
+.sf-layout-minimal .sf-chip { border-color: var(--outline); color: inherit; font-weight: 600; }
+.sf-layout-minimal .sf-cat h2 { text-transform: uppercase; letter-spacing: 0.08em; font-size: 14px; border-bottom: 1px solid currentColor; padding-bottom: 6px; }
+.sf-layout-minimal .sf-item { border-bottom-style: dotted; }
+.sf-layout-bold .sf-header { background: var(--sf-bg); color: var(--sf-text); border-bottom-color: rgba(255, 255, 255, 0.12); }
+.sf-layout-bold .sf-hero h1, .sf-layout-bold .sf-hero-split h1 { font-size: 34px; text-transform: uppercase; letter-spacing: 0.02em; }
+.sf-layout-bold .sf-card, .sf-layout-bold .sf-search { background: rgba(255, 255, 255, 0.06); color: inherit; border-color: rgba(255, 255, 255, 0.14); }
+.sf-layout-bold .sf-item { border-bottom-color: rgba(255, 255, 255, 0.12); }
+.sf-layout-bold .sf-item-desc, .sf-layout-bold .sf-muted { color: rgba(255, 255, 255, 0.7); }
+.sf-layout-bold .sf-add { background: transparent; }
+.sf-layout-bold .sf-stepper, .sf-layout-bold .sf-btn, .sf-layout-bold .sf-cartbar, .sf-layout-bold .sf-cart { color: #111 !important; }
+.sf-layout-bold .sf-stepper button { color: #111; }
+.sf-layout-bold .sf-badge { background: var(--sf-bg); color: rgba(255, 255, 255, 0.7); border-top-color: rgba(255, 255, 255, 0.12); }

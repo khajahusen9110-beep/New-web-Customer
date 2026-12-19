@@ -11,12 +11,35 @@ export interface StorefrontVendor {
   is_open: boolean;
   opening_time: string | null;
   closing_time: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export type SectionType = 'announcement' | 'hero' | 'featured' | 'menu' | 'gallery' | 'about' | 'hours' | 'contact' | 'map';
+
+/** How the website looks: the template's layout plus the hotel's published design (or the draft, in preview). */
+export interface WebsiteDesign {
+  layout: 'classic' | 'modern' | 'minimal' | 'bold';
+  template: string | null;
+  colors: { primary?: string; accent?: string; background?: string; text?: string };
+  font: 'system' | 'poppins' | 'playfair' | 'lora' | 'montserrat' | 'nunito';
+  button_style: 'rounded' | 'pill' | 'square';
+  menu_style: 'list' | 'grid' | 'compact';
+  show_search: boolean;
+  show_veg_filter: boolean;
+  hero: { style: 'banner' | 'split' | 'compact' | 'none'; title?: string; subtitle?: string; button_text?: string; image_url?: string };
+  sections: { type: SectionType; visible: boolean }[];
+  featured_product_ids: string[];
+  gallery: string[];
 }
 
 export interface Storefront {
   id: string;
   slug: string;
-  status: 'live' | 'paused';
+  status: 'live' | 'paused' | 'draft';
+  /** true when this is the hotel's secret preview of its draft */
+  preview: boolean;
+  design: WebsiteDesign;
   url: string;
   tagline: string | null;
   theme: { primary_color?: string } | null;
@@ -86,8 +109,15 @@ export async function getStorefront(hostOrSlug: string): Promise<Storefront | nu
   return (data as Storefront | null) ?? null;
 }
 
-export async function getStorefrontMenu(storefrontId: string): Promise<MenuCategory[]> {
-  const { data, error } = await supabase.rpc('get_storefront_menu', { p_storefront_id: storefrontId });
+/** The hotel's draft, from its secret preview link (also before the website is live). */
+export async function getStorefrontPreview(slug: string, token: string): Promise<Storefront | null> {
+  const { data, error } = await supabase.rpc('get_storefront_preview', { p_slug: slug, p_token: token });
+  if (error) throw new Error(errorMessage(error, 'Could not open the preview. Please try again.'));
+  return (data as Storefront | null) ?? null;
+}
+
+export async function getStorefrontMenu(storefrontId: string, previewToken?: string | null): Promise<MenuCategory[]> {
+  const { data, error } = await supabase.rpc('get_storefront_menu', { p_storefront_id: storefrontId, p_preview_token: previewToken ?? null });
   if (error) throw new Error(errorMessage(error, 'Could not load the menu.'));
   return (data as MenuCategory[] | null) ?? [];
 }

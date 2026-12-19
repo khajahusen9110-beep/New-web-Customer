@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CenterSpinner, ErrorCard } from '../components/ui';
 import { rupees } from '../lib/utils';
-import { getStorefrontMenu, type MenuCategory, type MenuItem } from './api';
+import { getStorefrontMenu, type MenuCategory, type MenuItem, type SectionType } from './api';
 import { cartCount, cartSubtotal, lineKey, useSfCart } from './cart';
-import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
+import { SfHeader, SfPage, useCanOrder, usePreviewToken, useStorefront } from './StorefrontApp';
 
 /** "18:00:00" -> "6:00 PM" */
 function clock(t: string | null): string {
@@ -22,7 +22,7 @@ function VegMark({ veg }: { veg: boolean | null }) {
   return <span className={`sf-veg ${veg ? 'veg' : 'nonveg'}`} aria-label={veg ? 'Veg' : 'Non-veg'} />;
 }
 
-function ItemRow({ item, canOrder }: { item: MenuItem; canOrder: boolean }) {
+function ItemRow({ item, canOrder, showImage = true }: { item: MenuItem; canOrder: boolean; showImage?: boolean }) {
   const lines = useSfCart((s) => s.lines);
   const add = useSfCart((s) => s.add);
   const setQuantity = useSfCart((s) => s.setQuantity);
@@ -51,7 +51,7 @@ function ItemRow({ item, canOrder }: { item: MenuItem; canOrder: boolean }) {
         )}
       </div>
       <div className="sf-item-side">
-        {item.image_url && <img src={item.image_url} alt="" loading="lazy" className="sf-item-img" />}
+        {showImage && item.image_url && <img src={item.image_url} alt="" loading="lazy" className="sf-item-img" />}
         {canOrder &&
           (qty === 0 ? (
             <button
@@ -78,51 +78,178 @@ function ItemRow({ item, canOrder }: { item: MenuItem; canOrder: boolean }) {
 
 export default function MenuPage() {
   const sf = useStorefront();
+  const design = sf.design;
+  const canOrder = useCanOrder();
+  const previewToken = usePreviewToken();
   const [menu, setMenu] = useState<MenuCategory[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [vegOnly, setVegOnly] = useState(false);
   const lines = useSfCart((s) => s.lines);
 
   const load = () => {
     setError(null);
-    getStorefrontMenu(sf.id).then(setMenu).catch((e: Error) => setError(e.message));
+    getStorefrontMenu(sf.id, previewToken).then(setMenu).catch((e: Error) => setError(e.message));
   };
-  useEffect(load, [sf.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [sf.id, previewToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!menu || !q) return menu;
-    return menu.map((c) => ({ ...c, items: c.items.filter((i) => i.name.toLowerCase().includes(q)) })).filter((c) => c.items.length > 0);
-  }, [menu, query]);
+    if (!menu) return menu;
+    if (!q && !vegOnly) return menu;
+    return menu
+      .map((c) => ({ ...c, items: c.items.filter((i) => (!q || i.name.toLowerCase().includes(q)) && (!vegOnly || i.is_veg === true)) }))
+      .filter((c) => c.items.length > 0);
+  }, [menu, query, vegOnly]);
+
+  const featured = useMemo(() => {
+    if (!menu || design.featured_product_ids.length === 0) return [];
+    const all = new Map(menu.flatMap((c) => c.items).map((i) => [i.id, i] as const));
+    return design.featured_product_ids.map((id) => all.get(id)).filter((i): i is MenuItem => !!i);
+  }, [menu, design.featured_product_ids]);
 
   const d = sf.delivery;
   const deliveryText =
     d.mode === 'free' ? 'Free delivery' : d.mode === 'free_above' ? `Free delivery above ${rupees(d.free_above)}, else ${rupees(d.fee)}` : `Delivery ${rupees(d.fee)}`;
+  const showImages = design.menu_style !== 'compact' && design.layout !== 'minimal';
+  const heroImage = design.hero.image_url || sf.vendor.banner_url;
+  const scrollToMenu = () => document.getElementById('sf-menu')?.scrollIntoView({ behavior: 'smooth' });
 
-  return (
-    <>
-      <SfHeader />
-      {sf.announcement && <div className="sf-announce">{sf.announcement}</div>}
-      {sf.vendor.banner_url && <img src={sf.vendor.banner_url} alt="" className="sf-banner" />}
-      <SfPage>
-        <section className="sf-hero">
-          <h1>{sf.vendor.name}</h1>
-          {sf.tagline && <p>{sf.tagline}</p>}
-          {sf.vendor.address && <p className="sf-muted">{sf.vendor.address}</p>}
-          <div className="sf-chips">
-            <span className="sf-chip">Direct rate</span>
-            <span className="sf-chip">{deliveryText}</span>
-            {sf.rules.min_order > 0 && <span className="sf-chip">Minimum order {rupees(sf.rules.min_order)}</span>}
-            {sf.rules.radius_km != null && <span className="sf-chip">Delivers up to {sf.rules.radius_km} km</span>}
-            {sf.rules.open_time && (
-              <span className="sf-chip">
-                Orders {clock(sf.rules.open_time)} to {clock(sf.rules.close_time)}
-              </span>
+  const infoChips = (
+    <div className="sf-chips">
+      <span className="sf-chip">Direct rate</span>
+      <span className="sf-chip">{deliveryText}</span>
+      {sf.rules.min_order > 0 && <span className="sf-chip">Minimum order {rupees(sf.rules.min_order)}</span>}
+      {sf.rules.radius_km != null && <span className="sf-chip">Delivers up to {sf.rules.radius_km} km</span>}
+      {!sf.rules.cash && <span className="sf-chip">UPI only</span>}
+      {!sf.rules.upi && <span className="sf-chip">Cash on delivery only</span>}
+    </div>
+  );
+
+  const hasContact = !!(sf.contact.phone || sf.contact.whatsapp || sf.contact.instagram || sf.contact.facebook);
+
+  const section = (type: SectionType) => {
+    switch (type) {
+      case 'announcement':
+        return sf.announcement ? <div key={type} className="sf-announce">{sf.announcement}</div> : null;
+      case 'hero': {
+        if (design.hero.style === 'none') return null;
+        const title = design.hero.title || sf.vendor.name;
+        const subtitle = design.hero.subtitle || sf.tagline;
+        const button = design.hero.button_text || 'See the menu';
+        if (design.hero.style === 'banner')
+          return (
+            <section key={type} className="sf-hero-banner" style={heroImage ? { backgroundImage: `url("${heroImage}")` } : undefined}>
+              <div className="sf-hero-shade">
+                <h1>{title}</h1>
+                {subtitle && <p>{subtitle}</p>}
+                <button className="sf-btn sf-hero-btn" onClick={scrollToMenu}>
+                  {button}
+                </button>
+              </div>
+            </section>
+          );
+        if (design.hero.style === 'split')
+          return (
+            <section key={type} className="sf-hero-split">
+              <div>
+                <h1>{title}</h1>
+                {subtitle && <p>{subtitle}</p>}
+                <button className="sf-btn sf-hero-btn" onClick={scrollToMenu}>
+                  {button}
+                </button>
+              </div>
+              {heroImage && <img src={heroImage} alt="" />}
+            </section>
+          );
+        return heroImage ? <img key={type} src={heroImage} alt="" className="sf-banner" /> : null;
+      }
+      case 'featured':
+        return featured.length > 0 ? (
+          <section key={type} className="sf-featured">
+            <h2>Our specials</h2>
+            <div className="sf-featured-row">
+              {featured.map((i) => (
+                <div key={i.id} className="sf-featured-card">
+                  {i.image_url && <img src={i.image_url} alt="" loading="lazy" />}
+                  <div className="sf-featured-name">{i.name}</div>
+                  <div className="sf-item-price">{rupees(i.variants[0]?.price ?? i.price ?? 0)}</div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null;
+      case 'menu':
+        return (
+          <section key={type} id="sf-menu" className={`sf-menu sf-menu-${design.menu_style}`}>
+            {(design.show_search || design.show_veg_filter) && (
+              <div className="sf-menu-tools">
+                {design.show_search && <input className="sf-search" placeholder="Search the menu" value={query} onChange={(e) => setQuery(e.target.value)} />}
+                {design.show_veg_filter && (
+                  <label className="sf-veg-toggle">
+                    <input type="checkbox" checked={vegOnly} onChange={(e) => setVegOnly(e.target.checked)} /> Veg only
+                  </label>
+                )}
+              </div>
             )}
-            {!sf.rules.cash && <span className="sf-chip">UPI only</span>}
-            {!sf.rules.upi && <span className="sf-chip">Cash on delivery only</span>}
-          </div>
-          {(sf.contact.phone || sf.contact.whatsapp || sf.contact.instagram || sf.contact.facebook) && (
+            {error ? (
+              <ErrorCard message={error} onRetry={load} />
+            ) : !shown ? (
+              <CenterSpinner />
+            ) : shown.length === 0 ? (
+              <p className="sf-muted">No items found.</p>
+            ) : (
+              shown.map((c) => (
+                <section key={c.category_id ?? c.category} className="sf-cat">
+                  <h2>{c.category}</h2>
+                  <div className="sf-cat-items">
+                    {c.items.map((i) => (
+                      <ItemRow key={i.id} item={i} canOrder={canOrder} showImage={showImages} />
+                    ))}
+                  </div>
+                </section>
+              ))
+            )}
+          </section>
+        );
+      case 'gallery':
+        return design.gallery.length > 0 ? (
+          <section key={type} className="sf-gallery">
+            <h2>Gallery</h2>
+            <div className="sf-gallery-grid">
+              {design.gallery.map((src) => (
+                <img key={src} src={src} alt="" loading="lazy" />
+              ))}
+            </div>
+          </section>
+        ) : null;
+      case 'about':
+        return sf.about ? (
+          <section key={type} className="sf-card sf-about">
+            <h3>About {sf.vendor.name}</h3>
+            <p>{sf.about}</p>
+          </section>
+        ) : null;
+      case 'hours':
+        return sf.vendor.opening_time || sf.rules.open_time ? (
+          <section key={type} className="sf-card">
+            <h3>Timings</h3>
+            {sf.vendor.opening_time && sf.vendor.closing_time && (
+              <p>
+                Hotel: {clock(sf.vendor.opening_time)} to {clock(sf.vendor.closing_time)}
+              </p>
+            )}
+            {sf.rules.open_time && (
+              <p>
+                Website orders: {clock(sf.rules.open_time)} to {clock(sf.rules.close_time)}
+              </p>
+            )}
+          </section>
+        ) : null;
+      case 'contact':
+        return hasContact ? (
+          <section key={type} className="sf-card">
+            <h3>Contact us</h3>
             <div className="sf-contact">
               {sf.contact.phone && <a href={`tel:${digits(sf.contact.phone)}`}>Call</a>}
               {sf.contact.whatsapp && (
@@ -141,34 +268,57 @@ export default function MenuPage() {
                 </a>
               )}
             </div>
-          )}
+          </section>
+        ) : null;
+      case 'map':
+        return sf.vendor.latitude != null && sf.vendor.longitude != null ? (
+          <section key={type} className="sf-card">
+            <h3>Find us</h3>
+            {sf.vendor.address && <p className="sf-muted">{sf.vendor.address}</p>}
+            <a
+              className="sf-link-btn"
+              href={`https://www.google.com/maps?q=${sf.vendor.latitude},${sf.vendor.longitude}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open in maps
+            </a>
+          </section>
+        ) : null;
+      default:
+        return null;
+    }
+  };
+
+  const visible = design.sections.filter((x) => x.visible);
+  // full-width parts sit outside the page column
+  const wide = new Set<SectionType>(['announcement', 'hero']);
+  const leading: SectionType[] = [];
+  for (const x of visible) {
+    if (wide.has(x.type)) leading.push(x.type);
+    else break;
+  }
+  const rest = visible.filter((x) => !leading.includes(x.type));
+
+  return (
+    <>
+      <SfHeader />
+      {leading.map(section)}
+      <SfPage>
+        <section className="sf-hero">
+          {(design.hero.style !== 'banner' && design.hero.style !== 'split') || !visible.some((x) => x.type === 'hero') ? (
+            <>
+              <h1>{sf.vendor.name}</h1>
+              {sf.tagline && <p>{sf.tagline}</p>}
+            </>
+          ) : null}
+          {sf.vendor.address && <p className="sf-muted">{sf.vendor.address}</p>}
+          {infoChips}
           {!sf.accepting_orders && <div className="sf-closed">{sf.closed_reason ?? 'Not taking orders right now.'}</div>}
         </section>
-        <input className="sf-search" placeholder="Search the menu" value={query} onChange={(e) => setQuery(e.target.value)} />
-        {error ? (
-          <ErrorCard message={error} onRetry={load} />
-        ) : !shown ? (
-          <CenterSpinner />
-        ) : shown.length === 0 ? (
-          <p className="sf-muted">No items found.</p>
-        ) : (
-          shown.map((c) => (
-            <section key={c.category_id ?? c.category} className="sf-cat">
-              <h2>{c.category}</h2>
-              {c.items.map((i) => (
-                <ItemRow key={i.id} item={i} canOrder={sf.accepting_orders} />
-              ))}
-            </section>
-          ))
-        )}
-        {sf.about && (
-          <section className="sf-card sf-about">
-            <h3>About {sf.vendor.name}</h3>
-            <p>{sf.about}</p>
-          </section>
-        )}
+        {rest.map((x) => (wide.has(x.type) ? <div key={x.type} className="sf-bleed">{section(x.type)}</div> : section(x.type)))}
       </SfPage>
-      {cartCount(lines) > 0 && (
+      {canOrder && cartCount(lines) > 0 && (
         <Link to="/checkout" className="sf-cartbar">
           <span>
             {cartCount(lines)} item{cartCount(lines) > 1 ? 's' : ''} • {rupees(cartSubtotal(lines))}

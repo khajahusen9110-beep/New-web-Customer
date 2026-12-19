@@ -132,9 +132,17 @@ The same build also serves each hotel's own website. A request to `<slug>.sndmar
 the hotel's menu at its website rates, cart, phone-OTP sign-in, checkout (`checkout_website_order`), order
 status, "My orders", and a printable QR poster at `/poster`. A "Powered by Sndmart" badge is always shown.
 
-Needs the database migration `20261219100000_vendor_website_phase1.sql` (in the Sndmart-vendor- repo).
+Needs the database migrations `20261219100000_vendor_website_phase1.sql` and `20261219110000_vendor_website_design.sql`
+(in the Sndmart-vendor- repo).
+
+Design: each website draws its published design (template layout `classic` / `modern` / `minimal` / `bold`, colours,
+font, button shape, banner, sections and their order, specials, gallery, menu style). `?preview=<token>` (the vendor
+app's Preview button) shows the hotel's unpublished draft, also before the website is live; ordering is off there.
 
 To go live:
 - point a wildcard DNS record `*.sndmart.in` at the host that serves this build, and add the wildcard
   domain (with SSL) in Vercel / Cloudflare;
-- optional: `VITE_STOREFRONT_BASE_DOMAIN` if the hotel sites use another base domain (default `sndmart.in`).
+- optional: `VITE_STOREFRONT_BASE_DOMAIN` if the hotel sites use another base domain (default `sndmart.in`);
+- hotels' own domains (Rs 999 plan): set `VITE_CUSTOM_DOMAIN_STOREFRONTS=true` on the deployment that answers for
+  `stores.sndmart.in` (where hotels point their CNAME), and add each verified domain as a custom hostname in Cloudflare.
+  Leave it unset on the deployment that serves the Sndmart app itself.
