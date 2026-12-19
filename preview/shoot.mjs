@@ -46,7 +46,7 @@ async function closePopup(page) {
 
 // ---------- Phone ----------
 {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'] });
   await setup(context);
   const page = await context.newPage();
   page.on('pageerror', (e) => log.push(`pageerror: ${e.message}`));
@@ -58,6 +58,7 @@ async function closePopup(page) {
     await pause(page, 200);
     await shot(page, 'phone_08b_offer_popup_copied');
     await closePopup(page);
+    await page.waitForSelector('.toast', { state: 'detached', timeout: 8000 }).catch(() => undefined);
   });
   await step('home', async () => {
     await page.waitForSelector('.budget-shelves');

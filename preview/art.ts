@@ -50,7 +50,7 @@ export function foodArt(kind: Kind, from: string, to: string): string {
 
 /** Round dish picture for the "What's on your mind?" circles. */
 export function dishCircle(kind: Kind, bg: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 -20 380 284" width="240" height="240"><rect x="10" y="-20" width="380" height="284" fill="${bg}"/>${FOOD[kind]}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 2 240 240" width="240" height="240"><rect x="0" y="-40" width="400" height="320" fill="${bg}"/>${FOOD[kind]}</svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
