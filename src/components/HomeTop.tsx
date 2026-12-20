@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, ChevronDown, MapPin, Menu, MessageCircle, Search, ShoppingCart, SlidersHorizontal, UtensilsCrossed, Wrench, X } from 'lucide-react';
+import { ArrowLeft, Bell, ChevronDown, Handshake, MapPin, Menu, MessageCircle, Search, ShoppingCart, SlidersHorizontal, UtensilsCrossed, Wrench, X } from 'lucide-react';
+import { isMarketEnabled } from '../lib/marketApi';
 import { useSession } from '../store/session';
 import { openCityPicker } from './CityPicker';
 
@@ -49,13 +50,32 @@ export function HomeBrandHeader({
   );
 }
 
-/** Grocery / Food tabs (and Quick Helper when the city has it); the chosen one is purple with a pointer under it. */
+/** True when the City Admin turned the Marketplace on in the chosen city (then the Market tab shows). */
+export function useMarketEnabled(): boolean {
+  const cityId = useSession((s) => s.selectedCity?.id ?? null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!cityId) return void setOn(false);
+    let cancelled = false;
+    isMarketEnabled(cityId).then((v) => !cancelled && setOn(v)).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [cityId]);
+  return on;
+}
+
+/**
+ * Grocery / Food tabs (and Quick Helper when the city has it, and Market where the Marketplace is on);
+ * the chosen one is purple with a pointer under it.
+ */
 export function HomeModeTabs({
-  foodSelected, helperOn, groceryEnabled = true, foodEnabled = true, onGrocery, onFood, onHelper,
+  foodSelected, helperOn, groceryEnabled = true, foodEnabled = true, onGrocery, onFood, onHelper, onMarket,
 }: {
   foodSelected: boolean; helperOn: boolean; groceryEnabled?: boolean; foodEnabled?: boolean;
-  onGrocery: () => void; onFood: () => void; onHelper: () => void;
+  onGrocery: () => void; onFood: () => void; onHelper: () => void; onMarket?: () => void;
 }) {
+  const navigate = useNavigate();
+  const marketOn = useMarketEnabled();
+  const count = 2 + (helperOn ? 1 : 0) + (marketOn ? 1 : 0);
   const Tab = ({ icon, title, sub, selected, enabled = true, onClick, id }: { icon: ReactNode; title: string; sub: string; selected: boolean; enabled?: boolean; onClick: () => void; id: string }) => (
     <button className={`mt-tab${selected ? ' selected' : ''}`} disabled={!enabled} onClick={onClick} data-testid={id} aria-pressed={selected}>
       <span className="mt-icon">{icon}</span>
@@ -63,10 +83,11 @@ export function HomeModeTabs({
     </button>
   );
   return (
-    <div className={`mode-tabs${helperOn ? ' three' : ''}`} data-testid="home-mode-tabs">
+    <div className={`mode-tabs${count === 3 ? ' three' : count === 4 ? ' four' : ''}`} data-testid="home-mode-tabs">
       <Tab id="toggle-grocery" icon={<ShoppingCart size={24} />} title="Grocery" sub="Daily Needs" selected={!foodSelected} enabled={groceryEnabled} onClick={onGrocery} />
-      <Tab id="toggle-hotels" icon={<UtensilsCrossed size={24} />} title="Food" sub={helperOn ? 'Hot meals' : 'Delicious Food'} selected={foodSelected} enabled={foodEnabled} onClick={onFood} />
+      <Tab id="toggle-hotels" icon={<UtensilsCrossed size={24} />} title="Food" sub={helperOn || marketOn ? 'Hot meals' : 'Delicious Food'} selected={foodSelected} enabled={foodEnabled} onClick={onFood} />
       {helperOn && <Tab id="toggle-helper" icon={<Wrench size={24} />} title="Helper" sub="Any request" selected={false} onClick={onHelper} />}
+      {marketOn && <Tab id="toggle-market" icon={<Handshake size={24} />} title="Market" sub="Rent & Jobs" selected={false} onClick={onMarket ?? (() => navigate('/market'))} />}
     </div>
   );
 }

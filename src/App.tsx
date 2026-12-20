@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { IosInstallPrompt } from './components/IosInstallPrompt';
 import { AndroidAppPrompt } from './components/AndroidAppPrompt';
 import { useRouteSeo } from './lib/seo';
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import {
   applyAgentCode,
@@ -55,6 +55,15 @@ const AddressBookPage = lazy(() => import('./pages/AddressBookPage'));
 const EditProfilePage = lazy(() => import('./pages/EditProfilePage'));
 const HelpSupportPage = lazy(() => import('./pages/HelpSupportPage'));
 const PayPage = lazy(() => import('./pages/PayPage'));
+const MarketHomePage = lazy(() => import('./pages/market/MarketHomePage'));
+const MarketDetailPage = lazy(() => import('./pages/market/MarketDetailPage'));
+const MarketOffersPage = lazy(() => import('./pages/market/MarketOffersPage'));
+const MarketSellPage = lazy(() => import('./pages/market/MarketSellPage'));
+const MarketPostPage = lazy(() => import('./pages/market/MarketPostPage'));
+const MarketSavedPage = lazy(() => import('./pages/market/MarketMorePages').then((m) => ({ default: m.MarketSavedPage })));
+const MarketComparePage = lazy(() => import('./pages/market/MarketMorePages').then((m) => ({ default: m.MarketComparePage })));
+const MarketMapPage = lazy(() => import('./pages/market/MarketMorePages').then((m) => ({ default: m.MarketMapPage })));
+const MarketDashboardPage = lazy(() => import('./pages/market/MarketMorePages').then((m) => ({ default: m.MarketDashboardPage })));
 
 let tabsPrefetched = false;
 /** Downloads the bottom-tab pages' code in the background so switching tabs stays instant. */
@@ -343,6 +352,24 @@ export default function App() {
             <Route path="/addresses" element={<AddressBookPage />} />
             <Route path="/profile/edit" element={<EditProfilePage />} />
             <Route path="/help" element={<HelpSupportPage />} />
+          </Route>
+          {/* Marketplace: houses for rent, jobs and more, same as the app's Market tab. sndmart.in/market/<id> is the link people share. */}
+          <Route
+            element={
+              <RequireOnboarded>
+                <Outlet />
+              </RequireOnboarded>
+            }
+          >
+            <Route path="/market" element={<MarketHomePage />} />
+            <Route path="/market/offers" element={<MarketOffersPage />} />
+            <Route path="/market/saved" element={<MarketSavedPage />} />
+            <Route path="/market/sell" element={<MarketSellPage />} />
+            <Route path="/market/post" element={<MarketPostPage />} />
+            <Route path="/market/map" element={<MarketMapPage />} />
+            <Route path="/market/dashboard" element={<MarketDashboardPage />} />
+            <Route path="/market/compare" element={<MarketComparePage />} />
+            <Route path="/market/:listingId" element={<MarketDetailPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
