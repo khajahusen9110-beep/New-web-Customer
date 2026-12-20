@@ -7,6 +7,7 @@ import { installTapFeedback } from './lib/feedback';
 import { probeImageResizing } from './lib/images';
 import './styles.css';
 import './food.css';
+import './stores.css';
 import { armFoodSounds } from './lib/foodSounds';
 import { currentStorefrontKey } from './storefront/detect';
 

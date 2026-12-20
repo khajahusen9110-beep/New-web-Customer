@@ -3,6 +3,7 @@ import { BadgeCheck, Box, Clock, MapPin, Sparkles, Star, Store as StoreIcon, Tag
 import { getCheckoutFees } from '../../lib/fees';
 import { useSession } from '../../store/session';
 import { getStoreRatingSummary, MIN_REVIEWS_FOR_STARS, type StoreMenu, type StoreRatingSummary } from '../../lib/stores';
+import { opensLabel } from '../../lib/storesRules';
 
 type Store = StoreMenu['store'];
 
@@ -28,14 +29,15 @@ export function StoreInfo({ s }: { s: Store }) {
   return (
     <>
       <div className="store-info-card">
-        <div className="sic-name">{s.logo_url && <img className="sc3-logo big" src={s.logo_url} alt="" />}<strong>{s.name}</strong><BadgeCheck size={22} className="sc2-verified" aria-label="Verified shop" /></div>
+        <div className="sic-name">{s.logo_url && <img className="sc3-logo big" src={s.logo_url} alt="" />}<strong>{s.name}</strong>{s.is_verified && <BadgeCheck size={22} className="sv2-verified" aria-label="Verified by SND Mart" data-testid="store-verified" />}</div>
+        {s.is_verified && <div className="small bold text-primary">Checked by SND Mart</div>}
         {s.category_name && <div className="muted">{s.category_name}</div>}
         {stars ? <div className="sic-rate"><Star size={17} fill="currentColor" /> <b>{stars.avg_rating!.toFixed(1)}</b> <span>({stars.review_count} ratings)</span></div>
           : r ? <div className="sic-new"><Sparkles size={14} /> New on SND Mart</div> : null}
         {s.address && <div className="muted small"><MapPin size={14} /> {s.address}</div>}
       </div>
       <div className="store-strip">
-        <div><Clock size={22} /><span>{s.is_open ? 'Open now' : 'Closed now'}</span><b>{s.is_open ? 'Taking orders' : 'Back soon'}</b></div>
+        <div><Clock size={22} /><span>{s.is_open ? 'Open now' : 'Closed now'}</span><b>{s.is_open ? 'Taking orders' : (() => { const o = opensLabel(s); return o ? o.replace(/^(Usually opens|Opens) /, '').replace(/^./, (c) => c.toUpperCase()) : 'Opens later'; })()}</b></div>
         {s.prep_minutes != null && <div><Box size={22} /><span>Packs in</span><b>~{s.prep_minutes} min</b></div>}
         <div><Bike size={22} /><span>Delivery</span><b>{fee != null ? `₹${fee}` : 'Available'}</b></div>
       </div>
