@@ -1,0 +1,23 @@
+ok phone_50_market_home
+ok phone_51_top_posts
+FAIL phone home: locator.evaluate: Timeout 30000ms exceeded.
+ok phone_55_post_page
+ok phone_56_post_details_seller
+ok phone_49_home_market_tab
+FAIL filters: page.waitForSelector: Timeout 15000ms exceeded.
+FAIL compare: page.waitForSelector: Timeout 15000ms exceeded.
+ok phone_57_safety_kannada_english
+ok phone_58_make_offer
+ok phone_59_job_apply
+ok phone_60_my_offers
+ok phone_61_my_applications
+ok phone_62_sell_my_listings
+ok phone_64_post_step1
+ok phone_65_post_step2
+ok phone_66_saved_alerts
+ok phone_67_dashboard
+ok desktop_50_market_home
+ok desktop_51_top_posts
+FAIL desktop home: locator.evaluate: Timeout 30000ms exceeded.
+ok desktop_55_post_page
+ok desktop_56_post_details_seller
