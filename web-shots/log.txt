@@ -1,0 +1,12 @@
+ok phone_home
+ok phone_shop
+ok phone_closed
+ok phone_sheet
+ok phone_aisle
+ok phone_misc
+ok desktop_home
+ok desktop_shop
+ok desktop_closed
+ok desktop_sheet
+ok desktop_aisle
+ok desktop_misc
