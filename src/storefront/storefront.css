@@ -50,6 +50,8 @@
 .sf-link-btn:disabled { color: var(--muted) !important; }
 .sf-error { color: var(--red); font-weight: 600; }
 .sf-status { font-size: 18px; font-weight: 800; color: var(--sf-primary); margin: 4px 0 12px; }
+.sf-otp { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px; margin: 0 0 12px; border-radius: 12px; background: color-mix(in srgb, var(--sf-primary) 8%, white); text-align: center; }
+.sf-otp-code { font-size: 32px; font-weight: 900; letter-spacing: 8px; color: var(--sf-primary); }
 .sf-order-row { display: flex; justify-content: space-between; }
 .sf-empty { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
 .sf-badge { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; padding: 18px 16px 90px; font-size: 13px; color: var(--text-2); border-top: 1px solid var(--outline-soft); background: #fff; }

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { CenterSpinner, ErrorCard, toast } from '../components/ui';
 import { errorMessage, rupees, shortDateTime } from '../lib/utils';
 import { useSession } from '../store/session';
+import { getOwnDeliveryOtp } from '../lib/repository';
 import { getWebsiteOrder, type QuoteLine, type WebsiteOrder } from './api';
 import { payWebsiteOrder } from './pay';
 import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
@@ -30,13 +31,20 @@ export default function OrderPage() {
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [otp, setOtp] = useState<string | null>(null);
   const { userPhone, userEmail } = useSession();
 
   useEffect(() => {
     let alive = true;
     const load = () =>
       getWebsiteOrder(id)
-        .then((o) => alive && setOrder(o))
+        .then(async (o) => {
+          const code = o?.delivery_by === 'vendor' && ['confirmed', 'preparing', 'ready', 'out_for_delivery'].includes(o.status) ? await getOwnDeliveryOtp(id) : null;
+          if (alive) {
+            setOrder(o);
+            setOtp(code);
+          }
+        })
         .catch((e: Error) => alive && setError(e.message));
     load();
     const t = setInterval(load, 15_000);
@@ -75,6 +83,13 @@ export default function OrderPage() {
           <div className="sf-card">
             <h3>Order #{order.order_number}</h3>
             <p className="sf-status">{stepText(order.status, who, order.delivery_by === 'vendor')}</p>
+            {otp && (
+              <div className="sf-otp" role="status">
+                <span className="sf-small sf-muted">Delivery OTP</span>
+                <b className="sf-otp-code">{otp}</b>
+                <span className="sf-small sf-muted">Give this code to the {who}'s delivery person when you get your order. Do not share it before.</span>
+              </div>
+            )}
             {unpaid && (
               <>
                 <p className="sf-error">Payment not received yet. If money left your account, it will update here in a few minutes.</p>

@@ -2491,7 +2491,7 @@ const ORDER_LIST_COLS =
   'id,order_number,customer_id,vendor_id,status,payment_method,payment_status,total_amount,wallet_used_amount,cashback_amount,placed_at,created_at';
 const ORDER_DETAIL_COLS =
   'id,order_number,customer_id,vendor_id,delivery_partner_id,address_id,slot_id,status,payment_method,payment_status,' +
-  'subtotal,discount_amount,delivery_fee,handling_fee,platform_fee,total_amount,wallet_used_amount,cashback_amount,city_id,delivery_type,placed_at,created_at';
+  'subtotal,discount_amount,delivery_fee,handling_fee,platform_fee,total_amount,wallet_used_amount,cashback_amount,city_id,delivery_type,placed_at,created_at,delivery_by';
 
 export async function getOrders(userId: string, limit = 20, offset = 0): Promise<Order[]> {
   const { data, error } = await supabase
@@ -2556,6 +2556,14 @@ export async function getDeliveryAssignment(orderId: string): Promise<DeliveryAs
     .order('created_at', { ascending: false })
     .limit(1);
   return ((data ?? [])[0] as DeliveryAssignment) ?? null;
+}
+
+/** The OTP of an order the shop delivers itself. null when not shown (not an own-delivery order, wrong status) or on any problem. */
+export async function getOwnDeliveryOtp(orderId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('customer_own_delivery_otp', { p_order_id: orderId });
+  if (error || !data) return null;
+  const otp = (data as { otp?: string | null }).otp;
+  return otp ? String(otp) : null;
 }
 
 export const isAssignmentAccepted = (a: DeliveryAssignment | null) => {

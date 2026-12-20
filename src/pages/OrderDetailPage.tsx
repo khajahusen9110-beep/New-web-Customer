@@ -23,6 +23,7 @@ import {
   createRazorpayOrder,
   getAddressById,
   getDeliveryAssignment,
+  getOwnDeliveryOtp,
   getDeliveryPartner,
   getOrderById,
   getOrderItems,
@@ -224,6 +225,7 @@ export default function OrderDetailPage() {
   const [history, setHistory] = useState<OrderStatusHistory[]>([]);
   const [assignment, setAssignment] = useState<DeliveryAssignment | null>(null);
   const [partner, setPartner] = useState<DeliveryPartner | null>(null);
+  const [ownOtp, setOwnOtp] = useState<string | null>(null);
   const [address, setAddress] = useState<CustomerAddress | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -263,6 +265,12 @@ export default function OrderDetailPage() {
         orderRef.current = o;
         setHistory(hist);
         setAssignment(asg);
+        // The shop delivers this order itself: no rider, only an OTP for the shop's delivery person.
+        setOwnOtp(
+          o.delivery_by === 'vendor' && ['confirmed', 'preparing', 'ready', 'out_for_delivery'].includes(o.status.toLowerCase())
+            ? await getOwnDeliveryOtp(orderId)
+            : null,
+        );
         if (once) setItems(once);
         // Privacy: partner details only once the assignment is genuinely accepted.
         if (isAssignmentAccepted(asg)) {
@@ -513,7 +521,16 @@ export default function OrderDetailPage() {
               </span>
             </div>
           )}
-          {liveTracking && order.status.toLowerCase() === 'out_for_delivery' && assignment?.delivery_otp && (
+          {isActive && order.delivery_by === 'vendor' && ownOtp && (
+            <div className="otp-card">
+              <span className="row gap-6 label-caps text-primary">
+                <ShieldCheck size={18} /> Delivery OTP
+              </span>
+              <div className="otp-code">{ownOtp}</div>
+              <span className="muted small">Give this code to the shop's delivery person when you get your order. Do not share it before.</span>
+            </div>
+          )}
+          {liveTracking && order.delivery_by !== 'vendor' && order.status.toLowerCase() === 'out_for_delivery' && assignment?.delivery_otp && (
             <div className="otp-card">
               <span className="row gap-6 label-caps text-primary">
                 <ShieldCheck size={18} /> Delivery verification OTP
@@ -523,7 +540,17 @@ export default function OrderDetailPage() {
             </div>
           )}
 
+          {isActive && order.delivery_by === 'vendor' && (
+            <div className="card pad row gap-12">
+              <Bike size={24} className="text-primary" />
+              <span>
+                <strong className="block">The shop will deliver your order</strong>
+                <span className="muted small">The shop's own delivery person will bring it to you. Keep the delivery OTP ready.</span>
+              </span>
+            </div>
+          )}
           {isActive &&
+            order.delivery_by !== 'vendor' &&
             (accepted ? (
               partner ? (
                 <section className="card pad stack">

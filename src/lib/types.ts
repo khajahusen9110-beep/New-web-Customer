@@ -351,6 +351,8 @@ export interface Order {
   cashback_amount?: number | null;
   city_id?: string | null;
   delivery_type?: string | null;
+  /** 'vendor' = the shop delivers the order itself (own delivery). */
+  delivery_by?: string | null;
   placed_at?: string | null;
   created_at?: string | null;
   delivery_partners?: DeliveryPartner | null;
