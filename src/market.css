@@ -235,3 +235,4 @@
 .mk-cmp { display: grid; gap: 10px; }
 .mk-cmp-img { aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: var(--mk-sunken); }
 .mk-cmp-img img { width: 100%; height: 100%; object-fit: cover; }
+.mk-ibtn.glass .mk-heart { width: 42px; height: 42px; }
