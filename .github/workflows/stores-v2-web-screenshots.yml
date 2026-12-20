@@ -1,0 +1,33 @@
+name: Stores v2 web screenshots (temporary)
+on:
+  push:
+    branches: [ "screenshots/stores-v2-web" ]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm i --no-save playwright wait-on && npx playwright install --with-deps chromium
+      - run: npx vite build --config preview/stores-vite.config.ts --outDir dist-preview
+      - name: Render
+        continue-on-error: true
+        run: |
+          (npx vite preview --config preview/stores-vite.config.ts --outDir dist-preview > preview-server.log 2>&1 &)
+          npx wait-on -t 60000 http://localhost:5199/preview-stores.html || sleep 10
+          node preview/stores-shoot.mjs 2>&1 | tee shoot.log
+      - name: Commit screenshots back to this branch
+        run: |
+          mkdir -p web-shots
+          cp shoot.log preview-server.log web-shots/ 2>/dev/null || true
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add web-shots
+          git commit -m "Stores v2 web screenshots" || echo "nothing to commit"
+          git push
