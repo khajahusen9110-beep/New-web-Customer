@@ -73,8 +73,8 @@ export function HomeModeTabs({
 
 /** White pill search box; the filter button shows only when [onFilter] is given and nothing is typed. */
 export function HomePillSearch({
-  value, onChange, hint, onFilter, filterActive, label,
-}: { value: string; onChange: (v: string) => void; hint: string; onFilter?: () => void; filterActive?: boolean; label?: string }) {
+  value, onChange, hint, onFilter, filterActive, label, trailing,
+}: { value: string; onChange: (v: string) => void; hint: string; onFilter?: () => void; filterActive?: boolean; label?: string; trailing?: ReactNode }) {
   return (
     <div className="pill-search">
       <Search size={20} />
@@ -84,6 +84,7 @@ export function HomePillSearch({
       ) : onFilter ? (
         <button className={`icon-btn sm${filterActive ? ' on' : ''}`} aria-label="Filters" onClick={onFilter}><SlidersHorizontal size={19} /></button>
       ) : null}
+      {trailing}
     </div>
   );
 }

@@ -26,15 +26,18 @@ import {
   getHotelProducts,
   getVendor,
   getVendorOperatingSlots,
+  getVendorRatingSummary,
+  getPromoCoupon,
   HOTEL_MENU_PAGE,
   peekHotelExtras,
   peekHotelMenu,
   type TopItem,
 } from '../lib/repository';
-import type { Category, CartItem, OperatingSlot, ResolvedProduct, Vendor } from '../lib/types';
+import type { Category, CartItem, Coupon, OperatingSlot, ResolvedProduct, Vendor } from '../lib/types';
 import { useFreshCart, useInfiniteSentinel } from '../lib/hooks';
 import {
   cartTotal,
+  couponHeadline,
   defaultMenuTab,
   errorMessage,
   hotelClosedMessage,
@@ -50,6 +53,21 @@ import {
 import { useSession } from '../store/session';
 import { cartCount, useCart } from '../store/cart';
 import { trackEvent } from '../lib/analytics';
+import { useFoodPrefs } from '../lib/foodPrefs';
+import { foodSounds } from '../lib/foodSounds';
+import { useCustomerLocation } from '../lib/useCustomerLocation';
+import {
+  filterMenuItems,
+  hotelDistancesKm,
+  matchesDishQuery,
+  newlyReachedMilestones,
+  offerMilestones,
+  unlockNudgeText,
+  type MenuDiet,
+  type OfferMilestone,
+} from '../lib/foodListing';
+import { MenuBrowseButton, MenuCategorySheet, MenuDishRow, MenuFilterChips, RestaurantInfoCard } from '../components/food/MenuParts';
+import { DiscountUnlockedBanner, UnlockNudge } from '../components/food/FoodOfferPopups';
 
 const PAGE = HOTEL_MENU_PAGE;
 // Synthetic tab id: not a real category, shows this hotel's real top-selling items (by sales,
@@ -106,53 +124,6 @@ function MenuItemCard({
   );
 }
 
-// Dish grid card for the main menu list — same visual shape as the grocery product grid
-// (.product-card/.product-img), so dishes below the category tabs show as a 2-column grid
-// (photo, name, price, Add) instead of the horizontal list row MenuItemCard renders.
-function MenuGridCard({
-  product,
-  quantity,
-  hotelOpen,
-  slots,
-  onIncrease,
-  onDecrease,
-  onView,
-}: {
-  product: ResolvedProduct;
-  quantity: number;
-  hotelOpen: boolean;
-  slots: OperatingSlot[];
-  onIncrease: () => void;
-  onDecrease: () => void;
-  onView: () => void;
-}) {
-  const available = hotelOpen && isHotelItemAvailable(product, slots);
-  return (
-    <div className={`card product-card${available ? '' : ' dimmed'}`} onClick={onView}>
-      <div className="product-img">
-        <ProductImage url={product.imageUrl} alt={product.name} width={200} />
-        {available && product.isFeatured && <span className="tag tag-blue">FEATURED</span>}
-        {!available && (
-          <div className="img-overlay">
-            <span className="tag tag-red">{hotelOpen ? 'UNAVAILABLE' : 'CLOSED'}</span>
-          </div>
-        )}
-      </div>
-      <div className={`product-name ellipsis${available ? '' : ' muted'}`} title={product.name}>
-        {product.name}
-      </div>
-      <PriceDisplay price={product.effectivePrice} mrp={product.effectiveMrp} unit={product.unit} kind="food" />
-      <div className="product-action" onClick={(e) => e.stopPropagation()}>
-        {available ? (
-          <QuantityStepper quantity={quantity} onIncrease={onIncrease} onDecrease={onDecrease} full />
-        ) : (
-          <div className="oos-pill">{hotelOpen ? 'Unavailable' : 'Closed'}</div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export default function HotelMenuPage() {
   const { vendorId = '' } = useParams();
   const [params] = useSearchParams();
@@ -179,6 +150,38 @@ export default function HotelMenuPage() {
   const [dishQuery, setDishQuery] = useState('');
   const [vendorTopProducts, setVendorTopProducts] = useState<ResolvedProduct[]>([]);
   const reqId = useRef(0);
+
+  // Veg mode (shared with the food home) and the menu's Veg / Non-veg / Bestseller chips.
+  const vegMode = useFoodPrefs((s) => s.vegMode);
+  const [menuDiet, setMenuDiet] = useState<MenuDiet>(() => (useFoodPrefs.getState().vegMode ? 'veg' : 'all'));
+  useEffect(() => {
+    if (vegMode) setMenuDiet('veg');
+  }, [vegMode]);
+  const [bestsellerOnly, setBestsellerOnly] = useState(false);
+  const [menuSheetOpen, setMenuSheetOpen] = useState(false);
+  // Rating with its count, the city's coupon and the customer's distance, for the info card.
+  const [ratingSummary, setRatingSummary] = useState<{ average: number; count: number } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getVendorRatingSummary(vendorId)
+      .then((r) => !cancelled && setRatingSummary(r))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [vendorId]);
+  const [menuCoupon, setMenuCoupon] = useState<Coupon | null>(null);
+  useEffect(() => {
+    if (!cityId) return;
+    let cancelled = false;
+    getPromoCoupon(cityId)
+      .then((c) => !cancelled && setMenuCoupon(c))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [cityId]);
+  const customerAt = useCustomerLocation();
 
   const [freeDeliveryAt, setFreeDeliveryAt] = useState<number | null>(null);
   useEffect(() => {
@@ -443,13 +446,28 @@ export default function HotelMenuPage() {
     );
   }, [products, hotelOpen, effectiveSlots, categoryId]);
 
-  // Filters the already-loaded menu for this hotel only — no server round trip, the whole
-  // category's items are small enough to filter client-side as the customer types.
+  // A typed search looks through the whole menu (name or description), not just the open tab:
+  // the full menu is loaded once, the first time the customer types.
   const trimmedQuery = dishQuery.trim().toLowerCase();
-  const displayed = useMemo(
-    () => (trimmedQuery ? sorted.filter((p) => p.name.toLowerCase().includes(trimmedQuery)) : sorted),
-    [sorted, trimmedQuery],
-  );
+  const [wholeMenu, setWholeMenu] = useState<ResolvedProduct[] | null>(null);
+  useEffect(() => {
+    if (!trimmedQuery || wholeMenu || !cityId) return;
+    let cancelled = false;
+    getHotelProducts({ vendorId, cityId, categoryId: null, limit: 500 })
+      .then((list) => !cancelled && setWholeMenu(list))
+      .catch(() => !cancelled && setWholeMenu([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [trimmedQuery, wholeMenu, vendorId, cityId]);
+  const searched = useMemo(() => {
+    if (!trimmedQuery) return sorted;
+    const pool = wholeMenu && wholeMenu.length ? wholeMenu : sorted;
+    const avail = (p: ResolvedProduct) => (hotelOpen && isHotelItemAvailable(p, effectiveSlots) ? 0 : 1);
+    return pool.filter((p) => matchesDishQuery(p, trimmedQuery)).sort((a, b) => avail(a) - avail(b));
+  }, [sorted, wholeMenu, trimmedQuery, hotelOpen, effectiveSlots]);
+  const menuFiltersOn = menuDiet !== 'all' || bestsellerOnly;
+  const displayed = useMemo(() => filterMenuItems(searched, menuDiet, bestsellerOnly), [searched, menuDiet, bestsellerOnly]);
 
   const thisHotelItems = useMemo(
     () => hotelCart.filter((i) => i.vendor_id === vendorId || !i.vendor_id),
@@ -464,6 +482,42 @@ export default function HotelMenuPage() {
       0,
     );
   }, [fresh.fresh, thisHotelItems, products, vendorId]);
+
+  // "Yay! Free delivery unlocked" / "50% OFF unlocked" when this cart crosses an offer's amount.
+  const milestones = useMemo(
+    () => offerMilestones(freeDeliveryAt, menuCoupon, menuCoupon ? couponHeadline(menuCoupon) : null),
+    [freeDeliveryAt, menuCoupon],
+  );
+  const lastTotal = useRef<number | null>(null);
+  const [unlocked, setUnlocked] = useState<OfferMilestone | null>(null);
+  useEffect(() => {
+    const prev = lastTotal.current;
+    lastTotal.current = thisTotal;
+    if (prev == null) return;
+    const hit = newlyReachedMilestones(prev, thisTotal, milestones).sort((a, b) => b.amount - a.amount)[0];
+    if (hit) {
+      setUnlocked(hit);
+      foodSounds.unlock();
+    }
+  }, [thisTotal, milestones]);
+  useEffect(() => {
+    if (!unlocked) return;
+    const t = setTimeout(() => setUnlocked(null), 3800);
+    return () => clearTimeout(t);
+  }, [unlocked]);
+  const nudge = cartCount(thisHotelItems) > 0 ? unlockNudgeText(thisTotal, milestones) : null;
+
+  const addDish = (p: ResolvedProduct) => {
+    const r = addToCart({ productId: p.id, vendorId, cityId, quantityDelta: 1, isHotel: true });
+    if (r.kind === 'hotelConflict') setConflict(r.pendingItem);
+    else foodSounds.pop();
+  };
+  const removeDish = (p: ResolvedProduct) => addToCart({ productId: p.id, vendorId, cityId, quantityDelta: -1, isHotel: true });
+
+  const distanceKm = vendor ? (hotelDistancesKm([vendor], customerAt)[vendor.id] ?? null) : null;
+  const hoursLabel = effectiveSlots.length
+    ? effectiveSlots.map((x) => `${clockLabel(x.start_time)} - ${clockLabel(x.end_time)}`).join(', ')
+    : null;
 
   const sentinel = useInfiniteSentinel(
     () => hasMore && !loadingMore && !loadingProducts && void loadProducts(false),
@@ -539,6 +593,24 @@ export default function HotelMenuPage() {
         </div>
       )}
 
+      <div className="content-pad hotel-block">
+        <RestaurantInfoCard
+          name={vendorName}
+          rating={ratingSummary?.average ?? 0}
+          ratingCount={ratingSummary?.count ?? 0}
+          isOpen={hotelOpen}
+          hoursLabel={hoursLabel}
+          address={vendor?.address}
+          cuisines={realTabs.map((t) => t.category.name).filter(Boolean)}
+          distanceKm={distanceKm}
+          priceTier={vendor?.effective_price_tier}
+          offers={[
+            ...(menuCoupon ? [`${couponHeadline(menuCoupon)}${menuCoupon.code ? ` · use ${menuCoupon.code}` : ''}`] : []),
+            ...(freeDeliveryAt != null && freeDeliveryAt > 0 ? [`Free delivery above ₹${Math.trunc(freeDeliveryAt)}`] : []),
+          ]}
+        />
+      </div>
+
       {showSkeleton ? (
         <div className="content-pad">
           <ListSkeleton count={5} />
@@ -568,11 +640,8 @@ export default function HotelMenuPage() {
                       quantity={hotelCart.find((i) => i.product_id === p.id)?.quantity ?? 0}
                       hotelOpen={hotelOpen}
                       slots={effectiveSlots}
-                      onIncrease={() => {
-                        const r = addToCart({ productId: p.id, vendorId, cityId, quantityDelta: 1, isHotel: true });
-                        if (r.kind === 'hotelConflict') setConflict(r.pendingItem);
-                      }}
-                      onDecrease={() => addToCart({ productId: p.id, vendorId, cityId, quantityDelta: -1, isHotel: true })}
+                      onIncrease={() => addDish(p)}
+                      onDecrease={() => removeDish(p)}
                       onView={() => trackEvent('product_view', { product_id: p.id, product_name: p.name, category: 'hotel' })}
                     />
                   </div>
@@ -592,6 +661,12 @@ export default function HotelMenuPage() {
                   aria-label="Search for dishes in this hotel"
                 />
               </div>
+              <MenuFilterChips
+                diet={menuDiet}
+                onDiet={setMenuDiet}
+                bestsellerOnly={bestsellerOnly}
+                onBestseller={() => setBestsellerOnly((v) => !v)}
+              />
             </div>
           )}
           {tabs.length > 0 && (
@@ -628,6 +703,7 @@ export default function HotelMenuPage() {
             </div>
           )}
           <div className="content-pad hotel-items" ref={itemsTop}>
+            {nudge && <UnlockNudge text={nudge} />}
             {displayed.length === 0 ? (
               <div className="empty-state">
                 <UtensilsCrossed size={48} className="muted" />
@@ -636,29 +712,31 @@ export default function HotelMenuPage() {
                     ? `No dishes match "${dishQuery.trim()}".`
                     : categories.length === 0
                       ? 'No menu items currently listed for this hotel.'
-                      : 'No items found in this category.'}
+                      : menuFiltersOn
+                        ? 'No dishes in this category match these filters.'
+                        : 'No items found in this category.'}
                 </p>
               </div>
             ) : (
               <div className="stack">
-                <div className="product-grid">
+                <h3 className="menu-list-heading">
+                  {trimmedQuery ? `Results for "${dishQuery.trim()}"` : tabs.find((t) => t.category.id === categoryId)?.category.name ?? 'Menu'} ({displayed.length})
+                </h3>
+                <div className="dish-list">
                   {displayed.map((p) => (
-                    <MenuGridCard
+                    <MenuDishRow
                       key={p.id}
                       product={p}
                       quantity={hotelCart.find((i) => i.product_id === p.id)?.quantity ?? 0}
+                      available={hotelOpen && isHotelItemAvailable(p, effectiveSlots)}
                       hotelOpen={hotelOpen}
-                      slots={effectiveSlots}
-                      onIncrease={() => {
-                        const r = addToCart({ productId: p.id, vendorId, cityId, quantityDelta: 1, isHotel: true });
-                        if (r.kind === 'hotelConflict') setConflict(r.pendingItem);
-                      }}
-                      onDecrease={() => addToCart({ productId: p.id, vendorId, cityId, quantityDelta: -1, isHotel: true })}
+                      onIncrease={() => addDish(p)}
+                      onDecrease={() => removeDish(p)}
                       onView={() => trackEvent('product_view', { product_id: p.id, product_name: p.name, category: 'hotel' })}
                     />
                   ))}
                 </div>
-                {hasMore && (
+                {hasMore && !trimmedQuery && (
                   <div ref={sentinel} className="center-pad">
                     {loadingMore ? (
                       <Spinner />
@@ -674,6 +752,33 @@ export default function HotelMenuPage() {
           </div>
         </>
       )}
+
+      <DiscountUnlockedBanner title={unlocked?.title ?? null} subtitle={unlocked?.subtitle} />
+
+      {menuShown && tabs.length > 1 && (
+        <MenuBrowseButton onClick={() => setMenuSheetOpen(true)} raised={cartCount(thisHotelItems) > 0} />
+      )}
+      <MenuCategorySheet
+        open={menuSheetOpen}
+        entries={tabs.map((t) => ({
+          id: t.category.id,
+          name: t.category.name,
+          count:
+            t.category.id === RECOMMENDED_TAB_ID
+              ? vendorTopProducts.length
+              : availItems
+                ? availItems.filter((p) => p.base.category_id === t.category.id).length
+                : null,
+        }))}
+        selectedId={categoryId}
+        onSelect={(id) => {
+          setMenuSheetOpen(false);
+          setDishQuery('');
+          pickTab(id);
+          setTimeout(() => itemsTop.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+        }}
+        onClose={() => setMenuSheetOpen(false)}
+      />
 
       <div className="floating-cart-wrap">
         <FloatingCartButton

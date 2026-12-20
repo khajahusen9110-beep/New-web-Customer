@@ -6,6 +6,8 @@ import { captureAgentCodeFromUrl } from './lib/agentCode';
 import { installTapFeedback } from './lib/feedback';
 import { probeImageResizing } from './lib/images';
 import './styles.css';
+import './food.css';
+import { armFoodSounds } from './lib/foodSounds';
 import { currentStorefrontKey } from './storefront/detect';
 
 // A hotel's own website (biryani-house.sndmart.in, or ?store=biryani-house to preview) runs the small
@@ -18,6 +20,8 @@ const StorefrontApp = lazy(() => import('./storefront/StorefrontApp'));
 if (!storefrontKey) captureAgentCodeFromUrl();
 installTapFeedback();
 probeImageResizing();
+// Browsers allow audio only after a tap: food sounds unlock on the first one.
+if (!storefrontKey) armFoodSounds();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
