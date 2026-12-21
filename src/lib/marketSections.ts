@@ -168,3 +168,10 @@ export const SECOND_HAND_QUICK: QuickChip[] = [
 export function postTitle(section: string | null | undefined): string {
   return section === 'item' ? 'Sell an item' : section === 'property' ? 'Post a property' : section === 'job' ? 'Post a job' : 'New listing';
 }
+
+/** Big sale prices the way people say them: ₹28 lakh, ₹3.95 lakh, ₹1.2 crore. null = show the normal price. */
+export function lakhPrice(price: number, period: string): string | null {
+  if (period !== 'once' || price < 100_000) return null;
+  const trim = (v: number) => String(Math.round(v * 100) / 100);
+  return price >= 10_000_000 ? `₹${trim(price / 10_000_000)} crore` : `₹${trim(price / 100_000)} lakh`;
+}
