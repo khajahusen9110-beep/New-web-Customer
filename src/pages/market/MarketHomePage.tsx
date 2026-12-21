@@ -1,7 +1,7 @@
 // Marketplace home: search, categories, the city banner, today's top posts and the list near you.
 // Same screen as the Android app's MarketScreen.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { BarChart3, Bell, Briefcase, Home, LocateFixed, Map as MapIcon, MapPin, Plus, Search, SearchX, SlidersHorizontal, Store, X, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useSession } from '../../store/session';
 import { getCurrentPosition } from '../../lib/geo';
@@ -16,8 +16,12 @@ import {
 } from './parts';
 import { lastFix, type Fix } from './location';
 
+/** Title of a section opened from its own tile on the home (/market/s/property, /market/s/item). */
+const SECTION_TITLE: Record<string, string> = { property: 'Property', item: 'Second-hand', job: 'Jobs' };
+
 export default function MarketHomePage() {
   const navigate = useNavigate();
+  const section = useParams().section ?? null;
   const city = useSession((s) => s.selectedCity);
   const favs = useFavorites();
   const [settings, setSettings] = useState<MarketSettings | null>(null);
@@ -68,13 +72,17 @@ export default function MarketHomePage() {
       cityId: id, lat: fix?.lat ?? null, lng: fix?.lng ?? null, radiusKm: filter.radiusKm, categoryId: subCat ?? catId, query: searchText,
       sort: serverSort(filter, fix != null), limit: showAll ? 50 : 20, filter,
     })
-      .then((r) => !cancelled && setItems(r.items))
+      .then((r) => !cancelled && setItems(section ? r.items.filter((l) => !l.kind || l.kind === section) : r.items))
       .catch((e: Error) => !cancelled && setError(e.message))
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
-  }, [city?.id, settings, catId, subCat, searchText, filter, fix, showAll, reload]);
+  }, [city?.id, settings, catId, subCat, searchText, filter, fix, showAll, reload, section]);
 
-  const cats = allCats.filter((c) => !c.parentId);
+  const cats = allCats.filter((c) => !c.parentId && (!section || c.kind === section));
+  // a section with one main category (Property) opens straight on it, so its types show at once
+  useEffect(() => {
+    if (section && catId == null && cats.length === 1) setCatId(cats[0].id);
+  }, [section, cats.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const property = cats.find((c) => /propert/i.test(c.name));
   const jobs = cats.find((c) => /job/i.test(c.name));
   const tiles = cats
@@ -252,11 +260,12 @@ export default function MarketHomePage() {
 
 function Top({ city, actions }: { city?: string | null; actions: ReactNode }) {
   const navigate = useNavigate();
+  const section = useParams().section;
   return (
     <header className="mk-top">
       <div className="mk-top-in">
         <button className="mk-ibtn" aria-label="Back to home" onClick={() => navigate('/')}><ArrowLeft size={22} /></button>
-        <div className="mk-top-title"><b>Marketplace</b>{city && <span>{city}</span>}</div>
+        <div className="mk-top-title"><b>{(section && SECTION_TITLE[section]) || 'Marketplace'}</b>{city && <span>{city}</span>}</div>
         {actions}
       </div>
     </header>

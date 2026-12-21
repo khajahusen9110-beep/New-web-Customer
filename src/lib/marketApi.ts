@@ -171,6 +171,7 @@ function parseNearbyRow(o: Row): MarketListing {
     photoCount: num(o, 'photo_count') ?? (path ? 1 : 0),
     sellerType: str(o, 'seller_type'),
     expiresAt: null,
+    categoryId: str(o, 'category_id'),
   };
 }
 

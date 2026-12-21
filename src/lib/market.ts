@@ -63,6 +63,8 @@ export interface MarketListing {
   photoCount: number;
   sellerType: string | null;
   expiresAt: string | null;
+  /** The post's own (leaf) category, so Jobs can tell local work from private jobs. */
+  categoryId?: string | null;
 }
 
 export interface MarketDetail {
