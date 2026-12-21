@@ -59,6 +59,9 @@ const PrivacyPage = lazy(() => import('./pages/LegalPages').then((m) => ({ defau
 const TermsPage = lazy(() => import('./pages/LegalPages').then((m) => ({ default: m.TermsPage })));
 const DeleteAccountPage = lazy(() => import('./pages/DeleteAccountPage'));
 const MarketHomePage = lazy(() => import('./pages/market/MarketHomePage'));
+const DealsHomePage = lazy(() => import('./pages/deals/DealsPages').then((m) => ({ default: m.DealsHomePage })));
+const DealsListPage = lazy(() => import('./pages/deals/DealsPages').then((m) => ({ default: m.DealsListPage })));
+const DealDetailPage = lazy(() => import('./pages/deals/DealsPages').then((m) => ({ default: m.DealDetailPage })));
 const MarketDetailPage = lazy(() => import('./pages/market/MarketDetailPage'));
 const MarketOffersPage = lazy(() => import('./pages/market/MarketOffersPage'));
 const MarketSellPage = lazy(() => import('./pages/market/MarketSellPage'));
@@ -361,6 +364,13 @@ export default function App() {
             <Route path="/profile/edit" element={<EditProfilePage />} />
             <Route path="/help" element={<HelpSupportPage />} />
           </Route>
+          {/* Online Deals: offers from Ajio, Myntra, Amazon and more (affiliate links). Open to everyone, no city needed. */}
+          <Route path="/deals" element={<DealsHomePage />} />
+          <Route path="/deals/c/:category" element={<DealsListPage mode="category" />} />
+          <Route path="/deals/store/:storeId" element={<DealsListPage mode="store" />} />
+          <Route path="/deals/search" element={<DealsListPage mode="search" />} />
+          <Route path="/deals/ending" element={<DealsListPage mode="ending" />} />
+          <Route path="/deals/:dealId" element={<DealDetailPage />} />
           {/* Marketplace: houses for rent, jobs and more, same as the app's Market tab. sndmart.in/market/<id> is the link people share. */}
           <Route
             element={

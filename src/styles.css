@@ -1456,3 +1456,7 @@ h3, .section-title { letter-spacing: -0.015em; }
 .legal h2 { font-size: 17px; margin: 8px 0 0; }
 .legal ul { padding-left: 20px; margin: 0; display: grid; gap: 6px; }
 .legal p, .legal li { line-height: 1.55; }
+/* five tabs (Stores, Food, Helper, Market, Deals): icon over a short title, no second line */
+.mode-tabs.five { gap: 4px; padding-left: 8px; padding-right: 8px; }
+.mode-tabs.five .mt-text small { display: none; }
+.mode-tabs.five .mt-text b { font-size: 12px; }
