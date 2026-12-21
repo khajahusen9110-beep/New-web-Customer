@@ -1,0 +1,33 @@
+name: Property and Second-hand web screenshots (temporary)
+on:
+  push:
+    branches: [ "screenshots/property-secondhand-web" ]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm i --no-save playwright wait-on && npx playwright install --with-deps chromium && sudo apt-get install -y fonts-noto-color-emoji
+      - name: Render
+        continue-on-error: true
+        run: |
+          (npx vite --port 5173 --strictPort > vite.log 2>&1 &)
+          npx wait-on -t 60000 http://localhost:5173/preview-sections.html || sleep 10
+          mkdir -p web-shots
+          node preview/sections/shoot.mjs http://localhost:5173 web-shots 2>&1 | tee web-shots/log.txt
+      - name: Commit screenshots back to this branch
+        run: |
+          mkdir -p web-shots
+          cp vite.log web-shots/ 2>/dev/null || true
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add web-shots
+          git commit -m "Property and Second-hand web screenshots" || echo "nothing to commit"
+          git push
