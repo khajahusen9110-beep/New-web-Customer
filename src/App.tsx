@@ -55,6 +55,7 @@ const AddressBookPage = lazy(() => import('./pages/AddressBookPage'));
 const EditProfilePage = lazy(() => import('./pages/EditProfilePage'));
 const HelpSupportPage = lazy(() => import('./pages/HelpSupportPage'));
 const PayPage = lazy(() => import('./pages/PayPage'));
+const DeleteAccountPage = lazy(() => import('./pages/DeleteAccountPage'));
 const MarketHomePage = lazy(() => import('./pages/market/MarketHomePage'));
 const MarketDetailPage = lazy(() => import('./pages/market/MarketDetailPage'));
 const MarketOffersPage = lazy(() => import('./pages/market/MarketOffersPage'));
@@ -309,6 +310,8 @@ export default function App() {
         <Routes>
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/pay" element={<PayPage />} />
+          {/* Public: Play Store asks for a web address where customers can delete their account. */}
+          <Route path="/delete-account" element={<DeleteAccountPage />} />
           <Route
             path="/onboarding"
             element={
