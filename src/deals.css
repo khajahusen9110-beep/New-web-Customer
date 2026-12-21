@@ -48,9 +48,9 @@
 @media (min-width: 900px) { .dl-feat { width: 360px; height: 170px; } }
 
 /* categories */
-.dl-cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 4px; }
-@media (min-width: 700px) { .dl-cats { grid-template-columns: repeat(6, 1fr); } }
-@media (min-width: 1000px) { .dl-cats { grid-template-columns: repeat(8, 1fr); } }
+.dl-cats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 4px; }
+@media (min-width: 700px) { .dl-cats { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (min-width: 1000px) { .dl-cats { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 .dl-cat { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 2px; border-radius: 14px; }
 .dl-cat:hover { background: #fff; }
 .dl-cat .ic { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; }
@@ -94,9 +94,9 @@
 .dl-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .dl-code { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 800; color: var(--dl-green); background: var(--dl-green-soft); border: 1.2px dashed var(--dl-green); padding: 1px 6px; border-radius: 6px; }
 .dl-ends { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 700; color: var(--dl-amber); background: var(--dl-amber-soft); padding: 2px 6px; border-radius: 6px; }
-.dl-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-@media (min-width: 700px) { .dl-grid { grid-template-columns: repeat(3, 1fr); } }
-@media (min-width: 1000px) { .dl-grid { grid-template-columns: repeat(5, 1fr); } }
+.dl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 700px) { .dl-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1000px) { .dl-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 
 /* chips */
 .dl-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 12px 0 4px; }
