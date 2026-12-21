@@ -1,10 +1,10 @@
 // Online Deals: types, parsing and the words on cards. No network here (the calls are in deals.ts), so tests can run it.
 
-export interface DealCategory { id: string; name: string; name_kn: string | null; icon: string; color: string; count: number }
-export interface DealStore { id: string; name: string; logo_url: string | null; count: number }
+export interface DealCategory { id: string; name: string; name_kn: string | null; icon: string; color: string; count: number; image_url?: string | null }
+export interface DealStore { id: string; name: string; logo_url: string | null; count: number; cover_url?: string | null }
 export interface DealCard {
   id: string; title: string; category_id: string; store_id: string | null; store_name: string; store_logo: string | null;
-  image_url: string | null; offer_type: 'deal' | 'coupon'; coupon_code: string | null;
+  image_url: string | null; store_cover: string | null; category_image: string | null; offer_type: 'deal' | 'coupon'; coupon_code: string | null;
   original_price: number | null; deal_price: number | null; percent_off: number | null; ends_on: string | null; featured: boolean;
 }
 export interface DealShelf { category_id: string; name: string; deals: DealCard[] }
@@ -37,7 +37,7 @@ export function toCard(o: Record<string, unknown>): DealCard {
   return {
     id: String(o.id ?? ''), title: String(o.title ?? ''), category_id: String(o.category_id ?? 'other'),
     store_id: (o.store_id as string) ?? null, store_name: String(o.store_name ?? 'Online store'), store_logo: (o.store_logo as string) ?? null,
-    image_url: (o.image_url as string) ?? null,
+    image_url: (o.image_url as string) ?? null, store_cover: (o.store_cover as string) ?? null, category_image: (o.category_image as string) ?? null,
     offer_type: o.offer_type === 'coupon' || o.coupon_code ? 'coupon' : 'deal', coupon_code: (o.coupon_code as string) ?? null,
     original_price: num(o.original_price), deal_price: num(o.deal_price),
     percent_off: pct != null && pct >= 1 && pct < 100 ? Math.round(pct) : null,
@@ -88,4 +88,22 @@ export function headline(d: Pick<DealCard, 'percent_off' | 'title' | 'offer_type
   const p = /(\d{1,2})\s?%/.exec(d.title);
   if (p) return `${p[1]}% OFF`;
   return d.offer_type === 'coupon' ? 'COUPON' : 'DEAL';
+}
+
+// ------------------------------------------------------------------------------------------------ photos
+
+/** Unsplash photos come in any size we ask for; uploads from City Admin are already small. */
+export function sized(url: string | null | undefined, width: number): string | null {
+  if (!url) return null;
+  return url.startsWith('https://images.unsplash.com/') ? `${url}${url.includes('?') ? '&' : '?'}w=${width}&q=75&auto=format&fit=crop` : url;
+}
+
+/**
+ * The photo a deal shows. The network sends no product photos, so: the deal's own photo (a product shot, shown whole),
+ * else the store's cover photo, else the category photo (both a "scene", shown full-bleed under the discount).
+ */
+export function artPhoto(d: DealCard): { url: string; kind: 'product' | 'scene' } | null {
+  if (d.image_url) return { url: d.image_url, kind: 'product' };
+  const scene = d.store_cover ?? d.category_image;
+  return scene ? { url: scene, kind: 'scene' } : null;
 }
