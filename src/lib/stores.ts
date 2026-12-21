@@ -76,17 +76,24 @@ export interface StoreMenu {
     name: string;
     banner_url: string | null;
     address: string | null;
-    phone?: string | null;
     logo_url?: string | null;
     category_id: string | null;
     category_name: string | null;
     is_open: boolean;
     prep_minutes: number | null;
+    /** set by a City Admin after checking the shop (never assumed) */
+    is_verified?: boolean;
+    /** "open" | "closed" | "city_closed", and when a closed shop opens again */
+    open_state?: string | null;
+    opens_at?: string | null;
+    opens_usual?: boolean;
   };
   categories: { id: string; name: string }[];
   products: {
     id: string;
     name: string;
+    name_kn?: string | null;
+    brand?: string | null;
     description: string | null;
     image_url: string | null;
     price: number;
@@ -277,34 +284,8 @@ export const kmLabel = (km: number | null) => (km == null ? '' : km < 1 ? `${Mat
 // ---- Express / Scheduled delivery -------------------------------------------------------------------------------
 export interface StoreSlot { startIso: string; label: string }
 export interface StoreSlotDay { key: string; label: string; slots: StoreSlot[] }
-const IST_MS = 5.5 * 3600_000;
-const pad2 = (n: number) => String(n).padStart(2, '0');
-const hm = (mins: number) => {
-  const h = Math.floor(mins / 60) % 24;
-  const m = mins % 60;
-  return `${h % 12 === 0 ? 12 : h % 12}${m ? ':' + pad2(m) : ''} ${h < 12 ? 'AM' : 'PM'}`;
-};
 
-/** Day + time windows the customer can pick (India time). The server checks the same rules again. */
-export function buildStoreSlots(cfg: StoreDeliveryCfg, now: number = Date.now(), minLeadMinutes = 0): StoreSlotDay[] {
-  const lead = Math.max(cfg.lead_minutes, minLeadMinutes);
-  const maxDays = Math.max(cfg.max_days, Math.ceil(minLeadMinutes / 1440) + 1);
-  const out: StoreSlotDay[] = [];
-  const ist = new Date(now + IST_MS);
-  for (let d = 0; d <= maxDays; d++) {
-    const day = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + d));
-    const slots: StoreSlot[] = [];
-    for (let m = cfg.slot_first_hour * 60; m + cfg.slot_minutes <= cfg.slot_last_hour * 60; m += cfg.slot_minutes) {
-      const startMs = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 0, m) - IST_MS;
-      if (startMs < now + lead * 60_000) continue;
-      slots.push({ startIso: new Date(startMs).toISOString(), label: `${hm(m)} - ${hm(m + cfg.slot_minutes)}` });
-    }
-    if (!slots.length) continue;
-    const label = d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : day.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-    out.push({ key: `${day.getUTCFullYear()}-${pad2(day.getUTCMonth() + 1)}-${pad2(day.getUTCDate())}`, label, slots });
-  }
-  return out;
-}
+export { buildStoreSlots } from './storesRules';
 
 // ---- Customised (made-to-order) products ------------------------------------------------------------------------
 /** Shrinks a photo (long side 1280 px, JPEG) and stores it in the private bucket under the customer's own folder. Returns the path. */
@@ -357,7 +338,15 @@ export async function getPendingReview(): Promise<PendingReview | null> {
 export const MIN_REVIEWS_FOR_STARS = 3;
 
 /** Rating, review count and the free-delivery note of each shop card (server decides; nothing is invented). */
-export interface StoreCardInfo { store_id: string; avg_rating: number | null; review_count: number; free_delivery: boolean; free_over: number | null; popular?: boolean; logo_url?: string | null }
+export interface StoreCardInfo {
+  store_id: string; avg_rating: number | null; review_count: number; free_delivery: boolean; free_over: number | null; popular?: boolean; logo_url?: string | null;
+  /** set by a City Admin after checking the shop */
+  verified?: boolean;
+  prep_minutes?: number | null;
+  open_state?: string | null; opens_at?: string | null; opens_usual?: boolean;
+  /** up to 4 products with a photo, for the strip on the card */
+  top_products?: { id: string; name: string; image_url: string | null; price: number }[];
+}
 export async function getStoreCardInfo(cityId: string, stores: { store_id: string; distance_km: number | null }[]): Promise<Record<string, StoreCardInfo>> {
   if (!stores.length) return {};
   try {
@@ -367,4 +356,34 @@ export async function getStoreCardInfo(cityId: string, stores: { store_id: strin
     for (const r of data as StoreCardInfo[]) out[r.store_id] = { ...r, avg_rating: r.avg_rating == null ? null : Number(r.avg_rating), free_over: r.free_over == null ? null : Number(r.free_over) };
     return out;
   } catch { return {}; }
+}
+
+// ---- Stores v2: "Notify me", "Buy again", trending searches, home shelves (login only; empty on any problem) ----------
+/** A product row of "Buy again" and the home shelves ("Under ₹99", "Deals"). */
+export interface StoreQuickItem {
+  product_id: string; name: string; image_url: string | null; price: number; mrp: number | null; unit: string | null;
+  store_id: string; store_name: string; is_open?: boolean; needs_choice?: boolean; needs_quote?: boolean; min_order_qty?: number; distance_km?: number | null;
+}
+const quick = (rows: unknown): StoreQuickItem[] => (Array.isArray(rows) ? (rows as StoreQuickItem[]) : []).map((r) => ({
+  ...r, price: Number(r.price), mrp: r.mrp == null ? null : Number(r.mrp), distance_km: r.distance_km == null ? null : Number(r.distance_km),
+}));
+
+export async function getMyStockAlerts(): Promise<string[]> {
+  try { const { data, error } = await supabase.rpc('store_my_stock_alerts'); return error || !Array.isArray(data) ? [] : (data as string[]); } catch { return []; }
+}
+export async function setStockAlert(productId: string, on: boolean): Promise<void> {
+  const { error } = await supabase.rpc('store_notify_me', { p_product_id: productId, p_on: on });
+  if (error) throw new Error(error.message || 'Could not save');
+}
+export async function getBuyAgain(): Promise<StoreQuickItem[]> {
+  try { const { data, error } = await supabase.rpc('store_buy_again', { p_limit: 12 }); return error ? [] : quick(data); } catch { return []; }
+}
+export async function getTrendingSearches(cityId: string): Promise<string[]> {
+  try { const { data, error } = await supabase.rpc('stores_trending', { p_city_id: cityId, p_limit: 8 }); return error || !Array.isArray(data) ? [] : (data as string[]); } catch { return []; }
+}
+export async function getStoreShelf(cityId: string, kind: 'under_99' | 'deals', loc: Loc | null): Promise<StoreQuickItem[]> {
+  try {
+    const { data, error } = await supabase.rpc('stores_shelf', { p_city_id: cityId, p_kind: kind, p_lat: loc?.lat ?? null, p_lng: loc?.lng ?? null, p_limit: 16 });
+    return error ? [] : quick(data);
+  } catch { return []; }
 }
