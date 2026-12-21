@@ -26,6 +26,8 @@ export interface MarketCategory {
   kind: string;
   minPrice: number;
   imageUrl: string | null;
+  /** The server's short name (veh_two, rent_house...), when it sends it. */
+  slug?: string | null;
 }
 
 export interface MarketField {
@@ -65,6 +67,10 @@ export interface MarketListing {
   expiresAt: string | null;
   /** The post's own (leaf) category, so Jobs can tell local work from private jobs. */
   categoryId?: string | null;
+  /** When it went live (ISO time), for "3 h ago". */
+  publishedAt?: string | null;
+  /** The post's details (bhk, poster_type, year, km_driven...), when the server sends them. */
+  attrs?: Record<string, string>;
 }
 
 export interface MarketDetail {

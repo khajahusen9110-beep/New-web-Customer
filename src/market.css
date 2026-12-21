@@ -236,3 +236,30 @@
 .mk-cmp-img { aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: var(--mk-sunken); }
 .mk-cmp-img img { width: 100%; height: 100%; object-fit: cover; }
 .mk-ibtn.glass .mk-heart { width: 42px; height: 42px; }
+
+/* ---------------------------------------------------------------- Property and Second-hand pages (SectionPages.tsx) */
+.sc-grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 8px; }
+.sc-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; background: transparent; border: 0; padding: 0; cursor: pointer; color: var(--mk-ink); min-width: 0; }
+.sc-tile-pic { width: 62px; height: 62px; border-radius: 16px; background: var(--mk-surface); border: 1px solid var(--mk-line); display: flex; align-items: center; justify-content: center; font-size: 28px; overflow: hidden; transition: transform 0.12s ease; }
+.sc-tile-pic img { width: 100%; height: 100%; object-fit: cover; }
+.sc-tile:active .sc-tile-pic { transform: scale(0.94); }
+.sc-tile.on .sc-tile-pic { background: var(--mk-brand-soft); border: 2px solid var(--mk-brand); }
+.sc-tile-label { font-size: 12px; line-height: 15px; font-weight: 600; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sc-tile.on .sc-tile-label { color: var(--mk-brand-deep); }
+.sc-tile-count { font-size: 11px; color: var(--mk-ink3); font-weight: 600; margin-top: -4px; }
+.sc-types { gap: 10px; }
+.sc-types .sc-tile { width: 78px; flex-shrink: 0; }
+.sc-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (min-width: 640px) { .sc-grid2 { grid-template-columns: repeat(3, 1fr); } }
+.sc-icard { background: var(--mk-surface); border: 1px solid var(--mk-line); border-radius: 16px; overflow: hidden; cursor: pointer; transition: transform 0.12s ease; min-width: 0; }
+.sc-icard:active { transform: scale(0.985); }
+.mk-media.sq { aspect-ratio: 1 / 1; }
+.sc-icard-body { padding: 10px; display: flex; flex-direction: column; gap: 2px; }
+.sc-icard-body .mk-price { font-size: 17px; }
+.sc-prow { display: flex; gap: 12px; padding: 10px; background: var(--mk-surface); border: 1px solid var(--mk-line); border-radius: 16px; cursor: pointer; transition: transform 0.12s ease; }
+.sc-prow:active { transform: scale(0.99); }
+.sc-prow-pic { position: relative; width: 116px; height: 116px; flex-shrink: 0; border-radius: 12px; overflow: hidden; background: var(--mk-sunken); }
+.sc-prow-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sc-prow-pic .bl { position: absolute; left: 6px; bottom: 6px; }
+.sc-prow-body { display: flex; flex-direction: column; gap: 3px; }
+.sc-prow-body .mk-heart { margin: -8px -8px 0 0; }

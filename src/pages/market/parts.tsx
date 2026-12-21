@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, BadgeCheck, Bed, Briefcase, Car, Check, CheckCircle2, ChevronRight, CircleAlert, Flag, Heart, Home, Info,
   Laptop, Lock, Mountain, Navigation, Play, PlusCircle, Refrigerator, Search, Shield, ShieldCheck, Smartphone,
-  Star, Store, Tag as TagIcon, TriangleAlert, X, Bike, BanknoteX, KeyRound,
+  Star, Store, Tag as TagIcon, TriangleAlert, X, Bike, BanknoteX, KeyRound, Tractor, BookOpen, Baby, Dumbbell, CookingPot, Sofa,
 } from 'lucide-react';
 import {
   BADGE_TEXT, DISTANCES, EXPERIENCE_CHOICES, SELLER_TYPES, SORTS, distanceText, emptyFilter, filterableFields, isSaleCategory, marketRupees,
@@ -156,6 +156,13 @@ export function Sheet({ open, onClose, title, sub, children, footer, icon }: {
 export function CategoryIcon({ name, kind, size = 22 }: { name?: string | null; kind?: string | null; size?: number }) {
   const n = (name ?? '').toLowerCase();
   if (n.includes('job') || kind === 'job' || n.includes('staff') || n.includes('helper') || n.includes('driver')) return <Briefcase size={size} />;
+  if (n.includes('tractor') || n.includes('farm') || n.includes('harvest')) return <Tractor size={size} />;
+  if (n.includes('cycle') && !n.includes('motor')) return <Bike size={size} />;
+  if (n.includes('book') || n.includes('study')) return <BookOpen size={size} />;
+  if (n.includes('kids') || n.includes('baby')) return <Baby size={size} />;
+  if (n.includes('sport') || n.includes('fitness')) return <Dumbbell size={size} />;
+  if (n.includes('kitchen')) return <CookingPot size={size} />;
+  if (n.includes('furniture') || n.includes('sofa')) return <Sofa size={size} />;
   if (n.includes('plot') || n.includes('land')) return <Mountain size={size} />;
   if (n.includes('pg') || n.includes('hostel') || n.includes('room')) return <Bed size={size} />;
   if (n.includes('shop') || n.includes('commercial') || n.includes('office')) return <Store size={size} />;
@@ -163,7 +170,7 @@ export function CategoryIcon({ name, kind, size = 22 }: { name?: string | null; 
   if (n.includes('bike') || n.includes('two-wheel') || n.includes('scooter')) return <Bike size={size} />;
   if (n.includes('car') || n.includes('vehicle')) return <Car size={size} />;
   if (n.includes('mobile') || n.includes('phone') || n.includes('tablet')) return <Smartphone size={size} />;
-  if (n.includes('laptop') || n.includes('tech') || n.includes('camera')) return <Laptop size={size} />;
+  if (n.includes('laptop') || n.includes('tech') || n.includes('camera') || n.includes('electronic') || n.includes('gadget')) return <Laptop size={size} />;
   if (n.includes('appliance') || n.includes('fridge') || n.includes('furniture')) return <Refrigerator size={size} />;
   if (kind === 'property') return <Home size={size} />;
   return <TagIcon size={size} />;
