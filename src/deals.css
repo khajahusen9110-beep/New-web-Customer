@@ -1,0 +1,136 @@
+/* Online Deals: same look as the Android app's Deals screens. Sndmart purple frame, one hot red for discounts,
+   a soft colour per category, and designed "deal art" on cards that have no product photo. */
+.dl {
+  --dl-brand: #6236d9; --dl-brand-deep: #3b1e9a; --dl-brand-soft: #efe9ff;
+  --dl-hot: #e11d48; --dl-green: #15803d; --dl-green-soft: #dcfce7; --dl-amber: #b45309; --dl-amber-soft: #fef3c7;
+  --dl-ink: #17161c; --dl-ink2: #4a4853; --dl-muted: #86848f; --dl-line: #e9e6f2; --dl-page: #f7f6fb;
+  background: var(--dl-page); color: var(--dl-ink); min-height: 100vh; min-height: 100dvh; padding-bottom: 96px;
+}
+.dl-wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+.dl h1, .dl h2, .dl h3, .dl p { margin: 0; }
+.dl button { font: inherit; cursor: pointer; }
+
+/* top bar */
+.dl-top { position: sticky; top: 0; z-index: 20; background: rgba(247,246,251,.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--dl-line); }
+.dl-top-in { display: flex; align-items: center; gap: 10px; padding: 10px 16px; max-width: 1100px; margin: 0 auto; }
+.dl-back { width: 40px; height: 40px; border-radius: 12px; border: 0; background: transparent; display: grid; place-items: center; color: var(--dl-ink); }
+.dl-back:hover { background: #fff; }
+.dl-top h1 { font-size: 19px; font-weight: 800; letter-spacing: -.2px; }
+.dl-top small { display: block; font-size: 12px; color: var(--dl-muted); }
+
+/* search */
+.dl-search { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--dl-line); border-radius: 999px; padding: 0 8px 0 14px; height: 48px; }
+.dl-search:focus-within { border-color: var(--dl-brand); box-shadow: 0 0 0 3px var(--dl-brand-soft); }
+.dl-search input { flex: 1; min-width: 0; border: 0; outline: 0; font-size: 15px; background: transparent; color: var(--dl-ink); }
+.dl-search .x { border: 0; background: transparent; color: var(--dl-muted); width: 32px; height: 32px; border-radius: 50%; }
+.dl-trust { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dl-ink2); margin-top: 10px; }
+
+/* sections */
+.dl-sec { margin-top: 22px; }
+.dl-head { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 10px; }
+.dl-head h2 { font-size: 18px; font-weight: 800; letter-spacing: -.2px; }
+.dl-head p { font-size: 12px; color: var(--dl-muted); }
+.dl-head .all { margin-left: auto; border: 0; background: transparent; color: var(--dl-brand); font-weight: 700; font-size: 13px; padding: 6px; border-radius: 8px; }
+.dl-head .all:hover { background: var(--dl-brand-soft); }
+.dl-row { display: flex; gap: 10px; overflow-x: auto; padding: 2px 16px 6px; margin: 0 -16px; scrollbar-width: none; scroll-snap-type: x proximity; }
+.dl-row::-webkit-scrollbar { display: none; }
+.dl-row > * { scroll-snap-align: start; flex: none; }
+
+/* featured */
+.dl-feat { position: relative; width: 300px; height: 150px; border-radius: 20px; overflow: hidden; color: #fff; border: 0; text-align: left; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; }
+.dl-feat::after { content: ''; position: absolute; right: -60px; top: -10px; width: 170px; height: 170px; border-radius: 50%; background: rgba(255,255,255,.12); }
+.dl-feat .st { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; position: relative; z-index: 1; }
+.dl-feat .big { font-size: 26px; line-height: 28px; font-weight: 900; position: relative; z-index: 1; }
+.dl-feat .t { font-size: 12px; opacity: .92; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 92%; }
+.dl-feat .t.short { max-width: 58%; }
+.dl-feat .go { align-self: flex-start; background: #fff; border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 800; display: inline-flex; gap: 4px; align-items: center; position: relative; z-index: 1; }
+.dl-feat .ph { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 112px; height: 112px; border-radius: 14px; background: #fff; padding: 6px; object-fit: contain; z-index: 1; }
+@media (min-width: 900px) { .dl-feat { width: 360px; height: 170px; } }
+
+/* categories */
+.dl-cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 4px; }
+@media (min-width: 700px) { .dl-cats { grid-template-columns: repeat(6, 1fr); } }
+@media (min-width: 1000px) { .dl-cats { grid-template-columns: repeat(8, 1fr); } }
+.dl-cat { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 2px; border-radius: 14px; }
+.dl-cat:hover { background: #fff; }
+.dl-cat .ic { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; }
+.dl-cat b { font-size: 12px; font-weight: 600; color: var(--dl-ink); max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dl-cat small { font-size: 10px; color: var(--dl-muted); }
+
+/* stores */
+.dl-store { width: 72px; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 2px; border-radius: 12px; }
+.dl-store b { font-size: 11px; font-weight: 600; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dl-store small { font-size: 10px; color: var(--dl-muted); }
+.dl-logo { border-radius: 50%; background: #fff; border: 1px solid var(--dl-line); display: grid; place-items: center; overflow: hidden; flex: none; color: var(--dl-brand-deep); font-weight: 900; }
+.dl-logo img { width: 78%; height: 78%; object-fit: contain; }
+
+/* cards */
+.dl-card { background: #fff; border: 1px solid var(--dl-line); border-radius: 16px; padding: 8px; text-align: left; display: flex; flex-direction: column; color: inherit; transition: transform .12s ease, box-shadow .12s ease; }
+.dl-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(23,22,28,.08); }
+.dl-card.tile { width: 160px; }
+.dl-art { position: relative; border-radius: 12px; overflow: hidden; color: #fff; }
+.dl-art.tile { height: 110px; }
+.dl-art.grid { aspect-ratio: 1.25; }
+.dl-art.hero { height: 220px; }
+.dl-art .bg { position: absolute; inset: 0; }
+.dl-art .ring1 { position: absolute; right: -30px; bottom: -30px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.10); }
+.dl-art .ring2 { position: absolute; right: -18px; top: -18px; width: 70px; height: 70px; border-radius: 50%; background: rgba(255,255,255,.08); }
+.dl-art .txt { position: absolute; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); }
+.dl-art .txt b { display: block; font-size: 21px; line-height: 23px; font-weight: 900; white-space: nowrap; }
+.dl-art.hero .txt b { font-size: 40px; line-height: 44px; }
+.dl-art .txt small { font-size: 11px; font-weight: 600; opacity: .9; }
+.dl-art .photo { position: absolute; inset: 0; background: #fff; }
+.dl-art .photo img { width: 100%; height: 100%; object-fit: contain; padding: 8px; box-sizing: border-box; }
+.dl-art .lg { position: absolute; left: 6px; top: 6px; }
+.dl-off { position: absolute; left: 6px; bottom: 6px; background: var(--dl-hot); color: #fff; font-weight: 900; font-size: 10px; letter-spacing: .3px; padding: 2px 6px; border-radius: 6px; }
+.dl-off.big { position: static; font-size: 13px; padding: 4px 8px; }
+.dl-card .sn { font-size: 10px; font-weight: 700; color: var(--dl-muted); margin-top: 8px; }
+.dl-card .tt { font-size: 13px; font-weight: 600; line-height: 16px; min-height: 32px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dl-price { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; }
+.dl-price b { font-size: 15px; font-weight: 900; }
+.dl-price s { font-size: 11px; color: var(--dl-muted); }
+.dl-price.big b { font-size: 26px; }
+.dl-price.big s { font-size: 15px; }
+.dl-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.dl-code { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 800; color: var(--dl-green); background: var(--dl-green-soft); border: 1.2px dashed var(--dl-green); padding: 1px 6px; border-radius: 6px; }
+.dl-ends { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 700; color: var(--dl-amber); background: var(--dl-amber-soft); padding: 2px 6px; border-radius: 6px; }
+.dl-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (min-width: 700px) { .dl-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1000px) { .dl-grid { grid-template-columns: repeat(5, 1fr); } }
+
+/* chips */
+.dl-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 12px 0 4px; }
+.dl-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--dl-line); background: #fff; color: var(--dl-ink2); border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.dl-chip.on { background: var(--dl-ink); border-color: var(--dl-ink); color: #fff; }
+.dl-chip select { border: 0; background: transparent; font: inherit; color: inherit; outline: 0; }
+
+/* note, empty, steps */
+.dl-note { display: flex; gap: 8px; align-items: flex-start; background: var(--dl-brand-soft); color: var(--dl-brand-deep); border-radius: 12px; padding: 10px 12px; font-size: 12px; line-height: 16px; }
+.dl-empty { text-align: center; padding: 40px 20px; }
+.dl-empty .ic { width: 64px; height: 64px; border-radius: 22px; background: var(--dl-brand-soft); color: var(--dl-brand); display: grid; place-items: center; margin: 0 auto 12px; }
+.dl-empty b { display: block; font-size: 16px; }
+.dl-empty p { color: var(--dl-muted); font-size: 13px; margin-top: 4px; }
+.dl-btn { border: 0; border-radius: 14px; background: var(--dl-brand); color: #fff; font-weight: 800; font-size: 15px; height: 52px; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.dl-btn:disabled { opacity: .6; }
+.dl-btn.green { background: var(--dl-green); height: 40px; font-size: 14px; border-radius: 10px; }
+
+/* deal page */
+.dl-detail { display: grid; gap: 18px; padding-top: 12px; }
+@media (min-width: 900px) { .dl-detail { grid-template-columns: 1.1fr 1fr; align-items: start; } .dl-detail .dl-art.hero { height: 340px; } }
+.dl-info { display: flex; flex-direction: column; gap: 12px; }
+.dl-info h2 { font-size: 22px; line-height: 28px; font-weight: 800; }
+.dl-coupon { display: flex; align-items: center; gap: 10px; background: var(--dl-green-soft); border: 1.4px dashed var(--dl-green); border-radius: 14px; padding: 12px; }
+.dl-coupon small { font-size: 11px; color: var(--dl-green); }
+.dl-coupon b { display: block; font-size: 22px; font-weight: 900; color: var(--dl-green); letter-spacing: 1.5px; }
+.dl-steps { background: #fff; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.dl-steps h3 { font-size: 14px; font-weight: 800; }
+.dl-step { display: flex; gap: 8px; font-size: 12px; color: var(--dl-ink2); line-height: 17px; }
+.dl-step i { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--dl-brand-soft); color: var(--dl-brand); font-style: normal; font-size: 11px; font-weight: 900; display: grid; place-items: center; }
+.dl-buybar { position: sticky; bottom: 0; background: #fff; box-shadow: 0 -6px 20px rgba(23,22,28,.08); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); margin: 18px -16px 0; z-index: 10; }
+.dl-buybar .dl-btn { width: 100%; }
+@media (min-width: 900px) { .dl-buybar { position: static; box-shadow: none; background: transparent; padding: 0; margin: 4px 0 0; } }
+.dl-toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--dl-ink); color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; z-index: 50; }
+.dl-spin { width: 28px; height: 28px; border: 3px solid var(--dl-brand-soft); border-top-color: var(--dl-brand); border-radius: 50%; animation: dlspin .8s linear infinite; margin: 30px auto; }
+@keyframes dlspin { to { transform: rotate(360deg); } }
+.dl-skel { background: linear-gradient(90deg, #eeedf3 25%, #f6f5fa 50%, #eeedf3 75%); background-size: 200% 100%; animation: dlsk 1.2s infinite; border-radius: 16px; }
+@keyframes dlsk { to { background-position: -200% 0; } }
