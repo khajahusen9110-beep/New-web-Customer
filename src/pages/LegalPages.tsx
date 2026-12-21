@@ -7,26 +7,17 @@ import { useSession } from '../store/session';
  * sndmart.in/privacy and sndmart.in/terms. Public pages: the app, the website and the Play Store
  * listing all link here.
  *
- * DRAFT: the owner must fill every value in LEGAL below (and read both texts) before this goes live.
- * A value still starting with "[" shows on the page as a visible gap.
+ * Business details for both pages are in LEGAL below.
  */
 const LEGAL = {
   /** The registered business name (proprietorship / LLP / company) that runs Sndmart. */
   businessName: 'SND MART',
   /** Postal address of the business. */
   address: 'Sindhanur, Karnataka, India',
-  /** Grievance Officer (required in India under the IT Rules and the DPDP Act). */
-  grievanceOfficer: '[Name of Grievance Officer]',
   email: 'sndmartt@gmail.com',
   whatsapp: '+91 78997 87976',
-  /** Courts that handle disputes. */
-  jurisdiction: '[City, e.g. Raichur / Bengaluru], Karnataka',
-  lastUpdated: '[Date these terms take effect]',
   /** Business rules below: confirm or change each one. */
   minAge: '18',
-  complaintWindow: '[24 hours]',
-  refundTime: '[5 to 7 working days]',
-  grievanceReplyTime: '[15 days]',
 };
 
 function LegalShell({ title, children }: { title: string; children: ReactNode }) {
@@ -35,7 +26,6 @@ function LegalShell({ title, children }: { title: string; children: ReactNode })
     <div className="page">
       <PageHeader title={title} back={isLoggedIn} />
       <article className="content-pad narrow stack legal">
-        <p className="muted small">Last updated: {LEGAL.lastUpdated}</p>
         {children}
         <p className="muted small">
           See also: <Link to="/privacy">Privacy Policy</Link> · <Link to="/terms">Terms of Service</Link>
@@ -97,7 +87,7 @@ export function PrivacyPage() {
         <li>See and correct your name, phone and addresses in My Account.</li>
         <li>Turn location, notifications and WhatsApp offers on or off at any time.</li>
         <li>Delete your account in the app or website: My Account, then Delete my account. If you can't log in, write to us and we will delete it.</li>
-        <li>Ask us what data we hold about you, or raise a complaint, with the Grievance Officer below.</li>
+        <li>Ask us what data we hold about you, or raise a complaint, using the contact details below.</li>
       </ul>
 
       <h2>Children</h2>
@@ -107,10 +97,10 @@ export function PrivacyPage() {
       <p>Data travels over encrypted connections, and access to it is limited to the people and systems that need it. No system is perfectly secure, so please keep your phone and login codes private.</p>
 
       <h2>Changes</h2>
-      <p>If we change this policy we will update the date above, and tell you in the app for important changes.</p>
+      <p>If we change this policy we will update this page, and tell you in the app for important changes.</p>
 
-      <h2>Grievance Officer and contact</h2>
-      <p>Grievance Officer: {LEGAL.grievanceOfficer}. We reply within {LEGAL.grievanceReplyTime}.</p>
+      <h2>Questions and complaints</h2>
+      <p>For questions or complaints about your data, contact us:</p>
       <Contact />
     </LegalShell>
   );
@@ -149,8 +139,8 @@ export function TermsPage() {
       <h2>Cancellations and refunds</h2>
       <ul>
         <li>You can cancel an order while it is still pending or confirmed, before the shop starts preparing it.</li>
-        <li>If an item is missing, damaged or wrong, tell us through Help & Support within {LEGAL.complaintWindow} of delivery, with photos where you can.</li>
-        <li>Approved refunds go back to the way you paid. Bank refunds usually take {LEGAL.refundTime}.</li>
+        <li>If an item is missing, damaged or wrong, tell us through Help & Support as soon as you can after delivery, with photos where you can.</li>
+        <li>Approved refunds go back to the way you paid. Bank refunds can take a few working days.</li>
       </ul>
 
       <h2>Delivery</h2>
@@ -175,12 +165,10 @@ export function TermsPage() {
 
       <h2>Changes and law</h2>
       <p>
-        We may update these terms; the date above shows the latest version. These terms are governed by the laws of India, and courts in{' '}
-        {LEGAL.jurisdiction} handle any dispute.
+        We may update these terms; this page always shows the latest version. These terms are governed by the laws of India.
       </p>
 
       <h2>Contact</h2>
-      <p>Grievance Officer: {LEGAL.grievanceOfficer}.</p>
       <Contact />
     </LegalShell>
   );
