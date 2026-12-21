@@ -611,8 +611,9 @@ export default function HomePage() {
   const modeParam = params.get('mode');
   const mode: 'grocery' | 'hotels' =
     modeParam === 'hotels' ? 'hotels' : modeParam === 'grocery' ? 'grocery' : serviceMode === 'food_only' ? 'hotels' : 'grocery';
-  const setMode = (m: 'grocery' | 'hotels') =>
-    m === 'hotels' ? setParams({ mode: 'hotels' }) : setParams({ mode: 'grocery' }, { replace: false });
+  // Opened from a tile on the all-in-one home (?from=hub): only this section, no Grocery/Food tabs; back goes home.
+  const fromHub = params.get('from') === 'hub';
+  const setMode = (m: 'grocery' | 'hotels') => setParams(fromHub ? { mode: m, from: 'hub' } : { mode: m });
 
   // "Luxury" / "Medium-range" / "Low-budget" home cards narrow the hotel list to one price
   // tier; tapping the header's "X" clears it back to all hotels.
@@ -1387,12 +1388,13 @@ export default function HomePage() {
     <div className="page home-page">
       <HomeBrandHeader
         onMenu={openMenu}
-        onBack={isHotels && (serviceMode !== 'food_only' || tier != null || selectedDish != null) ? () => {
+        onBack={isHotels && (fromHub || serviceMode !== 'food_only' || tier != null || selectedDish != null) ? () => {
           if (tier != null) setTier(null);
           else if (selectedDish != null) setDishKeySel(null);
+          else if (fromHub) navigate('/');
           else setMode('grocery');
         } : undefined}
-        backLabel={tier != null || selectedDish != null ? 'Back to food home' : 'Back to groceries'}
+        backLabel={tier != null || selectedDish != null ? 'Back to food home' : fromHub ? 'Back to home' : 'Back to groceries'}
       />
       <HomeMenuSheet
         open={menuOpen}
@@ -1407,7 +1409,7 @@ export default function HomePage() {
         ]}
       />
 
-      <HomeModeTabs
+      {!fromHub && <HomeModeTabs
         foodSelected={isHotels}
         helperOn={helperOn}
         groceryEnabled={serviceMode !== 'food_only'}
@@ -1415,7 +1417,7 @@ export default function HomePage() {
         onGrocery={() => (storesReplaceGrocery ? navigate('/stores') : setMode('grocery'))}
         onFood={() => setMode('hotels')}
         onHelper={() => navigate('/helper')}
-      />
+      />}
       <ReviewPromptCard />
       <HomePillSearch
         value={search}
