@@ -11,7 +11,8 @@ import { getHelperConfig } from '../../lib/helper';
 import { isStoreVendor } from '../../lib/storeVendor';
 import { getCategories, getMarketSettings, getMyApplications, getNearby } from '../../lib/marketApi';
 import { distanceText, marketRupees, type MarketApplication, type MarketListing } from '../../lib/market';
-import { getGovtJobs, getJobTypes, fmtDay, type GovtJob } from '../../lib/sections';
+import { getGovtJobs, getHubTilePhotos, getJobTypes, fmtDay, type GovtJob } from '../../lib/sections';
+import { tilePhotoKey } from '../../lib/hubTiles';
 import { isDealsEnabled } from '../../lib/deals';
 import type { PromoBanner, Vendor } from '../../lib/types';
 import { ListingImage, Tag } from '../market/parts';
@@ -39,6 +40,14 @@ function Hub() {
   const cityId = city?.id ?? null;
   const mode = city?.service_mode ?? 'both';
   const [tiles, setTiles] = useState<Tiles>({ food: mode !== 'grocery_only', stores: mode !== 'food_only', storesAreShops: false, market: true, helper: false });
+
+  // photos the city admin set for the tiles; the icon shows until they load, and when none is set
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let alive = true;
+    void getHubTilePhotos(cityId).then((p) => { if (alive) setPhotos(p); });
+    return () => { alive = false; };
+  }, [cityId]);
 
   useEffect(() => {
     if (!cityId) return;
@@ -98,7 +107,7 @@ function Hub() {
           <Mic size={20} className="hub-mic" />
         </button>
 
-        <SectionGrid tiles={tiles} onOpen={open} />
+        <SectionGrid tiles={tiles} photos={photos} onOpen={open} />
         <div className="hub-soon"><b>Coming soon</b><span>💊 Medicine · 🛺 Pickup &amp; Drop · 🌾 Kisan</span></div>
 
         <Offers cityId={cityId} onOpen={(b) => (b.link_type === 'hotel' && b.link_value ? navigate(`/hotel/${b.link_value}`) : open(b.placement === 'food' ? 'food' : 'stores'))} onWelcome={() => open('food')} />
@@ -120,7 +129,7 @@ function Hub() {
 
 // ----------------------------------------------------------------------------- tiles
 
-function SectionGrid({ tiles, onOpen }: { tiles: Tiles; onOpen: (s: Section) => void }) {
+function SectionGrid({ tiles, photos, onOpen }: { tiles: Tiles; photos: Record<string, string>; onOpen: (s: Section) => void }) {
   const list: { s: Section; emoji: string; title: string; sub: string; bg: string; tag?: string }[] = [];
   if (tiles.food) list.push({ s: 'food', emoji: '🍛', title: 'Food', sub: 'Hotels near you', bg: '#ffe6dc' });
   if (tiles.stores) list.push({ s: 'stores', emoji: '🛒', title: tiles.storesAreShops ? 'Stores' : 'Grocery', sub: 'Kirana, sabzi', bg: '#e3f5e8' });
@@ -138,6 +147,9 @@ function SectionGrid({ tiles, onOpen }: { tiles: Tiles; onOpen: (s: Section) => 
         <button key={t.s} className="hub-tile" onClick={() => onOpen(t.s)} data-testid={`hub-tile-${t.s}`}>
           <span className="hub-tile-ic" style={{ background: t.bg }}>
             {t.emoji}
+            {photos[tilePhotoKey(t.s)] && (
+              <img className="hub-tile-photo" src={photos[tilePhotoKey(t.s)]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+            )}
             {t.tag && <i className="hub-new">{t.tag}</i>}
           </span>
           <b className="mk-clamp1">{t.title}</b>
