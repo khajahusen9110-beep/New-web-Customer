@@ -12,15 +12,16 @@ import { isStoreVendor } from '../../lib/storeVendor';
 import { getCategories, getMarketSettings, getMyApplications, getNearby } from '../../lib/marketApi';
 import { distanceText, marketRupees, type MarketApplication, type MarketListing } from '../../lib/market';
 import { getGovtJobs, getJobTypes, fmtDay, type GovtJob } from '../../lib/sections';
+import { isDealsEnabled } from '../../lib/deals';
 import type { PromoBanner, Vendor } from '../../lib/types';
 import { ListingImage, Tag } from '../market/parts';
 import { lastFix } from '../market/location';
 import '../../market.css';
 import './hub.css';
 
-type Section = 'food' | 'stores' | 'jobs' | 'property' | 'second' | 'helper';
+type Section = 'food' | 'stores' | 'jobs' | 'property' | 'second' | 'helper' | 'deals';
 
-interface Tiles { food: boolean; stores: boolean; storesAreShops: boolean; market: boolean; helper: boolean }
+interface Tiles { food: boolean; stores: boolean; storesAreShops: boolean; market: boolean; helper: boolean; deals?: boolean }
 
 export default function HubPage() {
   const [params] = useSearchParams();
@@ -46,7 +47,8 @@ function Hub() {
       getStoresConfig(cityId).catch(() => null),
       getHelperConfig(cityId).catch(() => null),
       getMarketSettings(cityId).catch(() => null),
-    ]).then(([s, h, m]) => {
+      isDealsEnabled().catch(() => false),
+    ]).then(([s, h, m, d]) => {
       if (!alive) return;
       setTiles({
         food: mode !== 'grocery_only',
@@ -54,6 +56,7 @@ function Hub() {
         storesAreShops: !!s?.stores_enabled,
         market: m?.enabled ?? true,
         helper: !!h?.enabled,
+        deals: !!d,
       });
     });
     return () => { alive = false; };
@@ -67,6 +70,7 @@ function Hub() {
       case 'property': return navigate('/market/s/property');
       case 'second': return navigate('/market/s/item');
       case 'helper': return navigate('/helper');
+      case 'deals': return navigate('/deals');
     }
   };
 
@@ -126,6 +130,8 @@ function SectionGrid({ tiles, onOpen }: { tiles: Tiles; onOpen: (s: Section) => 
     list.push({ s: 'second', emoji: '♻️', title: 'Second-hand', sub: 'Buy & sell', bg: '#e9e3ff' });
   }
   if (tiles.helper) list.push({ s: 'helper', emoji: '🧰', title: 'Helper', sub: 'Quick help', bg: '#e0e2ec' });
+  // Online Deals (Ajio, Myntra, boAt ...): shows only once the team switches Deals on in City Admin
+  if (tiles.deals) list.push({ s: 'deals', emoji: '🏷️', title: 'Deals', sub: 'Online sale', bg: '#fde4ef' });
   return (
     <div className="hub-grid">
       {list.map((t) => (
