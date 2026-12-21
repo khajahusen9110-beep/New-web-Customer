@@ -1,7 +1,7 @@
 // Sell on Sndmart: become a seller (once), wait for the check, then my listings with sold / still available / renew.
 // Same as the app's MarketSellScreen.
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Ban, Check, Hourglass, IdCard, Lock, Package, Plus, RefreshCw, RotateCw, CalendarCheck, CheckCircle2, Users, Video, BadgeCheck } from 'lucide-react';
 import { useSession } from '../../store/session';
 import {
@@ -16,6 +16,13 @@ import { ApplicantsSheet, EmptyState, Field, ListingImage, MarketNav, Notice, Pr
 
 export default function MarketSellPage() {
   const navigate = useNavigate();
+  // opened from a section's own Sell button (/market/sell?section=item&auto=1): only that section's categories,
+  // and a seller who can post goes straight to the form
+  const [params] = useSearchParams();
+  const section = params.get('section') || null;
+  const auto = params.get('auto') === '1';
+  const postUrl = section ? `/market/post?section=${encodeURIComponent(section)}` : '/market/post';
+  const autoDone = useRef(false);
   const { userId, selectedCity: city, userPhone } = useSession();
   const [settings, setSettings] = useState<MarketSettings | null>(null);
   const [seller, setSeller] = useState<MarketSeller | null>(null);
@@ -51,6 +58,13 @@ export default function MarketSellPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, reload]);
 
+  useEffect(() => {
+    if (!auto || autoDone.current || !loaded || !seller) return;
+    if (['pending', 'rejected', 'blocked'].includes(seller.status)) return;
+    autoDone.current = true;
+    navigate(postUrl, { replace: true });
+  }, [auto, loaded, seller, navigate, postUrl]);
+
   const act = (fn: () => Promise<unknown>) => fn().then(() => setReload((r) => r + 1)).catch((e: Error) => setError(e.message));
   const s = seller;
 
@@ -67,7 +81,7 @@ export default function MarketSellPage() {
           <EmptyState icon={<Ban size={28} />} title="Your seller account is blocked" body="Please contact Sndmart support if you think this is a mistake." />
         ) : (
           <div className="mk-stack">
-            <button className="mk-btn primary block" onClick={() => navigate('/market/post')}><Plus size={20} />Post a new listing</button>
+            <button className="mk-btn primary block" onClick={() => navigate(postUrl)}><Plus size={20} />{section === 'item' ? 'Sell an item' : section === 'property' ? 'Post a property' : section === 'job' ? 'Post a job' : 'Post a new listing'}</button>
             {error && <Notice text={error} />}
             <SectionHead title="My listings" sub={mine.length ? `${mine.length} ${mine.length === 1 ? 'post' : 'posts'}` : null} />
             {mine.length === 0 && <EmptyState icon={<Package size={28} />} title="Nothing posted yet" body="Your posts show here. You can mark them sold or say they are still available." />}
