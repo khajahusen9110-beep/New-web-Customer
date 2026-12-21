@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  chipOn, itemFacts, postedAgo, postTitle, propertyFacts, propertyLabel, propertyQuickChips, secondHandLabel, toggleChip,
+  chipOn, itemFacts, lakhPrice, postedAgo, postTitle, propertyFacts, propertyLabel, propertyQuickChips, secondHandLabel, toggleChip,
 } from '../src/lib/marketSections.ts';
 
 const emptyFilter = () => ({ minPrice: null, maxPrice: null, attrs: {} as Record<string, string[]>, sellerType: null, radiusKm: 25, sort: 'auto' });
@@ -54,4 +54,12 @@ test('labels', () => {
   assert.equal(propertyLabel('sale_house', 'Houses & Flats (Sale)'), 'Buy house');
   assert.equal(postTitle('item'), 'Sell an item');
   assert.equal(postTitle('property'), 'Post a property');
+});
+
+test('lakh prices', () => {
+  assert.equal(lakhPrice(2_800_000, 'once'), '₹28 lakh');
+  assert.equal(lakhPrice(395_000, 'once'), '₹3.95 lakh');
+  assert.equal(lakhPrice(12_000_000, 'once'), '₹1.2 crore');
+  assert.equal(lakhPrice(95_000, 'once'), null);
+  assert.equal(lakhPrice(150_000, 'month'), null);
 });

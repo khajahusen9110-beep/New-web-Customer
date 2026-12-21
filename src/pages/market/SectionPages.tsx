@@ -8,7 +8,7 @@ import { getCurrentPosition } from '../../lib/geo';
 import { distanceText, emptyFilter, filterCount, serverSort, type MarketCategory, type MarketFilter, type MarketListing, type MarketSettings } from '../../lib/market';
 import { getCategories, getCategoryCounts, getMarketSettings, getNearby } from '../../lib/marketApi';
 import {
-  SECOND_HAND_QUICK, chipOn, itemFacts, postedAgo, posterOf, propertyEmoji, propertyFacts, propertyLabel, propertyQuickChips,
+  SECOND_HAND_QUICK, chipOn, itemFacts, lakhPrice, postedAgo, posterOf, propertyEmoji, propertyFacts, propertyLabel, propertyQuickChips,
   secondHandEmoji, secondHandLabel, toggleChip, type QuickChip,
 } from '../../lib/marketSections';
 import { toast } from '../../components/ui';
@@ -225,7 +225,7 @@ function ItemCard({ l, fav, onFav, onOpen }: { l: MarketListing; fav: boolean; o
         {l.hasVideo && <div className="bl"><Tag text="Video" tone="dark" icon={<Play size={11} fill="currentColor" />} /></div>}
       </div>
       <div className="sc-icard-body">
-        <PriceText price={l.price} period={l.period} />
+        {lakhPrice(l.price, l.period) ? <span className="mk-price">{lakhPrice(l.price, l.period)}</span> : <PriceText price={l.price} period={l.period} />}
         <span className="mk-clamp1" style={{ fontWeight: 600, fontSize: 14 }}>{l.title}</span>
         {facts && <span className="mk-sm mk-clamp1">{facts}</span>}
         {where && <span className="mk-cap mk-clamp1">{where}</span>}
@@ -329,7 +329,7 @@ function PropertyRow({ l, fav, onFav, onOpen }: { l: MarketListing; fav: boolean
       </div>
       <div className="mk-grow sc-prow-body">
         <div className="mk-row" style={{ alignItems: 'flex-start' }}>
-          <div className="mk-grow"><PriceText price={l.price} period={l.period} /></div>
+          <div className="mk-grow">{lakhPrice(l.price, l.period) ? <span className="mk-price">{lakhPrice(l.price, l.period)}</span> : <PriceText price={l.price} period={l.period} />}</div>
           <HeartButton on={fav} onClick={onFav} />
         </div>
         <div className="mk-clamp2" style={{ fontWeight: 600, fontSize: 14 }}>{facts ?? l.title}</div>
