@@ -73,8 +73,9 @@ function Hub() {
 
   const open = (s: Section) => {
     switch (s) {
-      case 'food': return navigate('/home?mode=hotels');
-      case 'stores': return navigate(tiles.storesAreShops ? '/stores' : '/home?mode=grocery');
+      // from=hub: the section opens on its own, without the old Grocery/Food tabs, and its back arrow comes home
+      case 'food': return navigate('/home?mode=hotels&from=hub');
+      case 'stores': return navigate(tiles.storesAreShops ? '/stores?from=hub' : '/home?mode=grocery&from=hub');
       case 'jobs': return navigate('/jobs');
       case 'property': return navigate('/market/s/property');
       case 'second': return navigate('/market/s/item');

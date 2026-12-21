@@ -31,7 +31,10 @@ const SORTS: { key: StoreSort; label: string }[] = [
 /** Stores home: search (cheapest first), the categories the city switched on, and the shops near the customer. */
 export default function StoresPage() {
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params, setRawParams] = useSearchParams();
+  // Opened from a tile on the all-in-one home (?from=hub): only Stores, no Grocery/Food tabs. Kept through searches.
+  const fromHub = params.get('from') === 'hub';
+  const setParams = (p: Record<string, string>, o?: { replace?: boolean }) => setRawParams(fromHub ? { ...p, from: 'hub' } : p, o);
   const city = useSession((s) => s.selectedCity);
   const userId = useSession((s) => s.userId);
   const cityId = city?.id ?? null;
@@ -181,7 +184,7 @@ export default function StoresPage() {
           { label: 'Chat on WhatsApp', onClick: openSupportWhatsApp },
         ]}
       />
-      <HomeModeTabs foodSelected={false} helperOn={helperOn} onGrocery={() => undefined} onFood={() => navigate('/?mode=hotels')} onHelper={() => navigate('/helper')} />
+{!fromHub && <HomeModeTabs foodSelected={false} helperOn={helperOn} onGrocery={() => undefined} onFood={() => navigate('/?mode=hotels')} onHelper={() => navigate('/helper')} />}
       <div className="sv2-search-wrap">
         <HomePillSearch
           value={text}
