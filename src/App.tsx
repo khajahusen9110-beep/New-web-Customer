@@ -57,6 +57,7 @@ const HelpSupportPage = lazy(() => import('./pages/HelpSupportPage'));
 const PayPage = lazy(() => import('./pages/PayPage'));
 const PrivacyPage = lazy(() => import('./pages/LegalPages').then((m) => ({ default: m.PrivacyPage })));
 const TermsPage = lazy(() => import('./pages/LegalPages').then((m) => ({ default: m.TermsPage })));
+const DeleteAccountPage = lazy(() => import('./pages/DeleteAccountPage'));
 const MarketHomePage = lazy(() => import('./pages/market/MarketHomePage'));
 const MarketDetailPage = lazy(() => import('./pages/market/MarketDetailPage'));
 const MarketOffersPage = lazy(() => import('./pages/market/MarketOffersPage'));
@@ -314,6 +315,8 @@ export default function App() {
           {/* Public legal pages: linked from the app, the login screen and the Play Store listing. */}
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/terms" element={<TermsPage />} />
+          {/* Public: Play Store asks for a web address where customers can delete their account. */}
+          <Route path="/delete-account" element={<DeleteAccountPage />} />
           <Route
             path="/onboarding"
             element={

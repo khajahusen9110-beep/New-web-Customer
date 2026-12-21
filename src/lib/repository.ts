@@ -2779,6 +2779,16 @@ export async function getOrCreateReferralCode(): Promise<string> {
 }
 
 /** Applies a friend's referral code to the caller's own account (one-time, before first order). */
+/**
+ * Deletes the signed-in customer's own account (Play Store requirement). The server refuses while
+ * an order or helper booking is in progress and for business accounts; its message says why. On
+ * success every login session is already ended on the server, so only this browser needs clearing.
+ */
+export async function deleteMyAccount(): Promise<void> {
+  const { error } = await supabase.rpc('delete_my_account', { p_confirm: 'DELETE', p_source: 'web' });
+  if (error) fail(error, 'Could not delete your account. Please try again.');
+}
+
 export async function applyReferralCode(code: string): Promise<void> {
   const { error } = await supabase.rpc('apply_referral_code', { p_code: code });
   if (error) fail(error, 'Could not apply referral code');

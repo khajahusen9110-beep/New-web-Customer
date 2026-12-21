@@ -3,7 +3,7 @@ import { WhatsAppOffersCheck } from '../components/WhatsAppOffersCheck';
 import { fetchOffersChoice, saveOffersChoice } from '../lib/offersChoice';
 import { OPEN_TOUR_EVENT } from '../components/AppTour';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Briefcase, Building2, ChevronRight, CircleHelp, Gift, LogOut, MapPin, Star, User, UserRound, Sparkles, Wallet } from 'lucide-react';
+import { Bell, Briefcase, Building2, ChevronRight, CircleHelp, Gift, LogOut, MapPin, Star, User, UserRound, Sparkles, Trash2, Wallet } from 'lucide-react';
 import { ConfirmDialog, PageHeader } from '../components/ui';
 import { openCityPicker } from '../components/CityPicker';
 import { signOut } from '../lib/repository';
@@ -91,6 +91,9 @@ export default function ProfilePage() {
         </div>
         <button className="btn btn-danger-soft btn-lg w-full" onClick={() => setConfirmLogout(true)}>
           <LogOut size={20} /> Log Out
+        </button>
+        <button className="btn btn-text w-full muted" onClick={() => navigate('/delete-account')}>
+          <Trash2 size={16} /> Delete my account
         </button>
       </div>
       <ConfirmDialog
