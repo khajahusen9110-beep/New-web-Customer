@@ -1,7 +1,7 @@
 // Unit tests for Online Deals words and parsing (run with `npm test`). They match the Android app's DealText.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { endsLabel, headline, parseHome, rupees, toCard } from '../src/lib/dealsCore.ts';
+import { artPhoto, endsLabel, headline, parseHome, rupees, sized, toCard } from '../src/lib/dealsCore.ts';
 
 test('home parsing drops empty shelves and keeps the switch', () => {
   assert.equal(parseHome({ enabled: false }).enabled, false);
@@ -37,4 +37,18 @@ test('words on cards', () => {
   assert.equal(headline({ percent_off: 80, title: '', offer_type: 'deal' }), '80% OFF');
   assert.equal(headline({ percent_off: null, title: 'Up to ₹3,000 off on realme phones', offer_type: 'deal' }), '₹3,000 OFF');
   assert.equal(headline({ percent_off: null, title: 'Buy 2 get 2 free', offer_type: 'coupon' }), 'COUPON');
+});
+
+test('artPhoto: deal photo first, then store cover, then category photo', () => {
+  const base = toCard({ id: 'd', title: 't', store_name: 'S', category_image: 'https://images.unsplash.com/photo-1', store_cover: null, image_url: null });
+  assert.deepEqual(artPhoto(base), { url: 'https://images.unsplash.com/photo-1', kind: 'scene' });
+  assert.deepEqual(artPhoto({ ...base, store_cover: 'https://cdn/cover.jpg' }), { url: 'https://cdn/cover.jpg', kind: 'scene' });
+  assert.deepEqual(artPhoto({ ...base, image_url: 'https://cdn/p.jpg' }), { url: 'https://cdn/p.jpg', kind: 'product' });
+  assert.equal(artPhoto({ ...base, category_image: null }), null);
+});
+
+test('sized: asks Unsplash for the width, leaves other photos alone', () => {
+  assert.equal(sized('https://images.unsplash.com/photo-1', 480), 'https://images.unsplash.com/photo-1?w=480&q=75&auto=format&fit=crop');
+  assert.equal(sized('https://x.supabase.co/a.jpg', 480), 'https://x.supabase.co/a.jpg');
+  assert.equal(sized(null, 480), null);
 });

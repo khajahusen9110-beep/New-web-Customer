@@ -4,7 +4,7 @@ import {
   ArrowLeft, ArrowRight, Baby, BookOpen, Clock, Dumbbell, Footprints, Info, Plane, Search, Shirt, ShoppingBasket, Smartphone,
   Sofa, Sparkles, Tag, Ticket, Tv, Watch, X, Gem,
 } from 'lucide-react';
-import { type DealCard, type DealCategory, type DealStore, colorFor, endsLabel, headline, rupees } from '../../lib/deals';
+import { type DealCard, type DealCategory, type DealStore, artPhoto, colorFor, endsLabel, headline, rupees, sized } from '../../lib/deals';
 import '../../deals.css';
 
 export const ICONS: Record<string, ReactNode> = {
@@ -26,6 +26,13 @@ export function darker(hex: string): string {
   return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 const gradient = (c: string) => `linear-gradient(135deg, ${c}, ${darker(c)})`;
+/** The category colour, darkened, at some opacity: the shade laid over a photo so white text stays readable. */
+function deep(hex: string, a: number): string {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 6 ? h : '6236d9', 16);
+  const f = (v: number) => Math.round(v * 0.45);
+  return `rgba(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)},${a})`;
+}
 
 export function TopBar({ title, sub, onBack }: { title: string; sub?: string | null; onBack?: () => void }) {
   const navigate = useNavigate();
@@ -71,12 +78,19 @@ export function SectionHead({ title, sub, action = 'See all', onAction }: { titl
 
 /** Photo when the deal has one, otherwise designed art: category colour, the discount in big type and the store logo. */
 export function DealArt({ d, color, kind }: { d: DealCard; color: string; kind: 'tile' | 'grid' | 'hero' }) {
+  const ph = artPhoto(d);
   return (
     <div className={`dl-art ${kind}`}>
-      {d.image_url ? (
+      {ph?.kind === 'product' ? (
         <>
-          <div className="photo"><img src={d.image_url} alt={d.title} loading="lazy" /></div>
+          <div className="photo"><img src={ph.url} alt={d.title} loading="lazy" /></div>
           {d.percent_off != null && <span className="dl-off">{d.percent_off}% OFF</span>}
+        </>
+      ) : ph ? (
+        <>
+          <img className="scene" src={sized(ph.url, kind === 'hero' ? 900 : 480) ?? ''} alt="" loading="lazy" />
+          <span className="shade" style={{ background: `linear-gradient(180deg, rgba(0,0,0,.05) 0%, ${deep(color, 0.55)} 55%, ${deep(color, 0.92)} 100%)` }} />
+          <div className="txt low"><b>{headline(d)}</b><small>{d.coupon_code ? 'with coupon' : `on ${d.store_name}`}</small></div>
         </>
       ) : (
         <>
@@ -129,6 +143,12 @@ export function FeaturedCard({ d, categories, onOpen }: { d: DealCard; categorie
   return (
     <button className="dl-feat" style={{ background: gradient(c) }} onClick={() => onOpen(d)} data-testid={`featured-${d.id}`}>
       {d.image_url && <img className="ph" src={d.image_url} alt="" loading="lazy" />}
+      {!d.image_url && artPhoto(d) && (
+        <>
+          <img className="scene" src={sized(artPhoto(d)!.url, 900) ?? ''} alt="" loading="lazy" />
+          <span className="shade" style={{ background: `linear-gradient(90deg, ${deep(c, 0.95)} 0%, ${deep(c, 0.75)} 50%, rgba(0,0,0,.08) 100%)` }} />
+        </>
+      )}
       <span className="st"><StoreLogo name={d.store_name} logo={d.store_logo} size={24} />{d.store_name}</span>
       <span>
         <span className="big">{headline(d)}</span>
@@ -144,7 +164,9 @@ export function CategoryGrid({ categories, onPick }: { categories: DealCategory[
     <div className="dl-cats">
       {categories.map((c) => (
         <button key={c.id} className="dl-cat" onClick={() => onPick(c)} data-testid={`deal-cat-${c.id}`}>
-          <span className="ic" style={{ background: tint(c.color, 0.13), color: c.color }}>{ICONS[c.icon] ?? ICONS.tag}</span>
+          {c.image_url
+            ? <span className="ic photo" style={{ background: tint(c.color, 0.13) }}><img src={sized(c.image_url, 200) ?? ''} alt="" loading="lazy" /></span>
+            : <span className="ic" style={{ background: tint(c.color, 0.13), color: c.color }}>{ICONS[c.icon] ?? ICONS.tag}</span>}
           <b>{c.name}</b>
           <small>{c.count} deals</small>
         </button>

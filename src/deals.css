@@ -134,3 +134,16 @@
 @keyframes dlspin { to { transform: rotate(360deg); } }
 .dl-skel { background: linear-gradient(90deg, #eeedf3 25%, #f6f5fa 50%, #eeedf3 75%); background-size: 200% 100%; animation: dlsk 1.2s infinite; border-radius: 16px; }
 @keyframes dlsk { to { background-position: -200% 0; } }
+
+/* photos: the deal's own photo, else the store cover, else the category photo, under the discount */
+.dl-art .scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dl-art .shade { position: absolute; inset: 0; }
+.dl-art .txt.low { top: auto; bottom: 10px; transform: none; text-shadow: 0 1px 8px rgba(0,0,0,.35); }
+.dl-art.hero .txt.low { bottom: 18px; left: 18px; }
+.dl-art .lg { z-index: 1; }
+.dl-feat .scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dl-feat .shade { position: absolute; inset: 0; }
+.dl-feat .big, .dl-feat .t { text-shadow: 0 1px 10px rgba(0,0,0,.25); }
+.dl-feat > span { position: relative; z-index: 1; }
+.dl-cat .ic.photo { width: 64px; height: 64px; border-radius: 20px; overflow: hidden; box-shadow: 0 2px 8px rgba(17,24,39,.12); }
+.dl-cat .ic.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
