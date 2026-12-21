@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
+import { storeFeedback } from '../lib/storeFeedback';
 import {
   Bike,
   Check,
@@ -38,6 +39,7 @@ import {
   UPI_TIMEOUT_REASON,
   getMyScratchCard,
   scratchMyCard,
+  reorder,
 } from '../lib/repository';
 import { openUpiCheckout } from '../lib/razorpay';
 import { ScratchCard } from '../components/ScratchCard';
@@ -204,6 +206,21 @@ export default function OrderDetailPage() {
   const { orderId = '' } = useParams();
   const [order, setOrder] = useState<Order | null>(null);
   const [items, setItems] = useState<OrderItem[]>([]);
+  // "Reorder": the same items back in the cart (what is no longer available is skipped and named)
+  const navigateTo = useNavigate();
+  const reorderCityId = useSession((x) => x.selectedCity?.id ?? null);
+  const [reordering, setReordering] = useState(false);
+  const doReorder = async () => {
+    const cid = order?.city_id ?? reorderCityId;
+    if (!cid || reordering) return;
+    setReordering(true);
+    try {
+      const msg = await reorder(items, cid);
+      storeFeedback.add();
+      toast(msg);
+      navigateTo(order?.vendor_id ? '/checkout/hotel' : '/cart');
+    } catch (e) { storeFeedback.error(); toast(errorMessage(e) || 'Could not reorder. Please try again.'); } finally { setReordering(false); }
+  };
   const [history, setHistory] = useState<OrderStatusHistory[]>([]);
   const [assignment, setAssignment] = useState<DeliveryAssignment | null>(null);
   const [partner, setPartner] = useState<DeliveryPartner | null>(null);
@@ -687,11 +704,18 @@ export default function OrderDetailPage() {
             </a>
           </section>
 
-          {order.status.toLowerCase() === 'delivered' && !hasReviewed && (
+          {order.status.toLowerCase() === 'delivered' && (items.length > 0 || !hasReviewed) && (
             <div className="sticky-bottom">
-              <button className="btn btn-outline btn-lg grow" onClick={() => setShowReview(true)}>
-                <Star size={18} className="text-warning" /> Rate Order
-              </button>
+              {items.length > 0 && (order.city_id ?? reorderCityId) && (
+                <button className="btn btn-primary btn-lg grow" disabled={reordering} data-testid="reorder-button" onClick={() => void doReorder()}>
+                  <RefreshCw size={18} /> {reordering ? 'Adding...' : 'Reorder'}
+                </button>
+              )}
+              {!hasReviewed && (
+                <button className="btn btn-outline btn-lg grow" onClick={() => setShowReview(true)}>
+                  <Star size={18} className="text-warning" /> Rate Order
+                </button>
+              )}
             </div>
           )}
         </div>

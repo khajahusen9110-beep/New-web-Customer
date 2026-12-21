@@ -1,20 +1,25 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Plus, Search, Store as StoreIcon, X } from 'lucide-react';
-import { CenterSpinner, ConfirmDialog, Modal, EmptyState, ErrorCard, FloatingCartButton, PageHeader, QuantityStepper, toast } from '../../components/ui';
-import { getStoreMenu, peekStoreMenu, type StoreMenu } from '../../lib/stores';
+import { ChevronRight, Search, ShoppingBasket, Store as StoreIcon, X } from 'lucide-react';
+import { CenterSpinner, ConfirmDialog, Modal, EmptyState, FloatingCartButton, PageHeader, toast } from '../../components/ui';
+import { getMyStockAlerts, getStoreMenu, getStoresConfig, peekStoreMenu, setStockAlert, type StoreMenu, type StoresConfig } from '../../lib/stores';
+import { canOrderWhileClosed, productMatches } from '../../lib/storesRules';
+import { storeFeedback } from '../../lib/storeFeedback';
+import { getFreeDeliveryThreshold, getPromoCoupon } from '../../lib/repository';
+import { couponHeadline } from '../../lib/utils';
+import type { Coupon } from '../../lib/types';
+import { DiscountUnlockedBanner } from '../../components/food/FoodOfferPopups';
+import { AisleView, ClosedShopNote, GridProductCard, OfferStrip, ProductSheet, StoresErrorCard, type MenuProduct, type ProductHandlers } from './v2';
 import { requestQuote } from '../../lib/quotes';
 import { uploadCustomPhoto } from '../../lib/stores';
 import { rememberStoreVendor } from '../../lib/storeVendor';
 import { cartCount, useCart } from '../../store/cart';
 import { StoreRatingSection } from './RatingParts';
-import { StoreCallPill, StoreCatTiles, StoreHero, StoreInfo } from './StoreHead';
+import { StoreCatTiles, StoreHero, StoreInfo } from './StoreHead';
 import { CustomiseSheet, type CustomiseResult } from './CustomiseSheet';
 import { useSession } from '../../store/session';
 import { SponsoredSlot } from '../../components/LocalAdStrip';
 import type { CartItem } from '../../lib/types';
-
-const rupee = (n: number) => `₹${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
 /** One shop: its details, its products by category, and the cart (one shop at a time, like a hotel). */
 export default function StorePage() {
@@ -34,6 +39,21 @@ export default function StorePage() {
   const [customising, setCustomising] = useState<StoreMenu['products'][number] | null>(null);
   const setCustomization = useCart((s) => s.setCustomization);
   const [quoting, setQuoting] = useState<StoreMenu['products'][number] | null>(null);
+  const [detail, setDetail] = useState<MenuProduct | null>(null);
+  const [aisle, setAisle] = useState(false);
+  const [cfg, setCfg] = useState<StoresConfig | null>(null);
+  const [freeAt, setFreeAt] = useState<number | null>(null);
+  const [coupon, setCoupon] = useState<Coupon | null>(null);
+  const [alerts, setAlerts] = useState<string[]>([]);
+  const [unlocked, setUnlocked] = useState<string | null>(null);
+  const lastTotal = useRef<number | null>(null);
+  useEffect(() => { void getMyStockAlerts().then(setAlerts); }, []);
+  useEffect(() => {
+    if (!cityId) return;
+    void getStoresConfig(cityId).then(setCfg);
+    void getFreeDeliveryThreshold(cityId).then(setFreeAt).catch(() => undefined);
+    void getPromoCoupon(cityId).then(setCoupon).catch(() => undefined);
+  }, [cityId]);
 
   const load = async () => {
     setError(null);
@@ -49,15 +69,15 @@ export default function StorePage() {
     const want = qs.get('add');
     if (!menu || !want) return;
     const p = menu.products.find((x) => x.id === want);
-    if (p && p.is_available && menu.store.is_open) setCustomising(p);
+    if (p && p.is_available && (menu.store.is_open || canOrderWhileClosed(cfg?.delivery, menu.store))) { if (p.needs_quote) setQuoting(p); else setCustomising(p); }
     setQs({}, { replace: true });
-  }, [menu, qs, setQs]);
+  }, [menu, qs, setQs, cfg]);
 
   // "Recommended" = the shop's best picks: products on offer first, then the rest in the shop's own order
   const shown = useMemo(() => {
     const all = menu?.products ?? [];
     const f = find.trim().toLowerCase();
-    if (f) return all.filter((p) => p.name.toLowerCase().includes(f));
+    if (f) return all.filter((p) => productMatches(p, f));
     if (cat === 'rec') {
       const off = (p: (typeof all)[number]) => (p.mrp != null && p.mrp > p.price ? 1 : 0);
       return all.filter((p) => p.is_available).map((p, i) => ({ p, i })).sort((a, b) => off(b.p) - off(a.p) || a.i - b.i).slice(0, 12).map((x) => x.p);
@@ -65,16 +85,27 @@ export default function StorePage() {
     return all.filter((p) => p.category_id === cat);
   }, [menu, cat, find]);
 
-  if (error) return <div className="page"><PageHeader title="Shop" /><div className="content-pad narrow"><ErrorCard message={error} onRetry={() => void load()} /></div></div>;
+  const lineUnitOf = (i: CartItem) => {
+    const p = menu?.products.find((x) => x.id === i.product_id);
+    const extra = i.custom_note || i.custom_photo_path ? Number(p?.custom_extra_charge ?? 0) : 0;
+    return i.quote_price ?? ((p?.variants?.find((v) => v.id === i.variant_id)?.price ?? p?.price ?? 0) + extra);
+  };
+  const shopTotal = hotelCart.filter((i) => i.vendor_id === storeId).reduce((sum, i) => sum + lineUnitOf(i) * i.quantity, 0);
+  // "Free delivery unlocked!": banner, ding-ding and a buzz when this shop's cart crosses the city's amount
+  useEffect(() => {
+    const prev = lastTotal.current;
+    lastTotal.current = shopTotal;
+    if (prev != null && freeAt != null && freeAt > 0 && prev < freeAt && shopTotal >= freeAt) { storeFeedback.unlock(); setUnlocked('Free delivery unlocked!'); }
+  }, [shopTotal, freeAt]);
+  useEffect(() => { if (!unlocked) return; const t = window.setTimeout(() => setUnlocked(null), 3200); return () => window.clearTimeout(t); }, [unlocked]);
+
+  if (error) return <div className="page"><PageHeader title="Shop" /><div className="content-pad narrow"><StoresErrorCard message={error} onRetry={() => void load()} /></div></div>;
   if (!menu) return <div className="page"><PageHeader title="Shop" /><CenterSpinner /></div>;
   const s = menu.store;
   const thisItems = hotelCart.filter((i) => i.vendor_id === storeId);
-  const lineUnit = (i: CartItem) => {
-    const p = menu.products.find((x) => x.id === i.product_id);
-    const extra = i.custom_note || i.custom_photo_path ? Number(p?.custom_extra_charge ?? 0) : 0;
-    return (p?.variants?.find((v) => v.id === i.variant_id)?.price ?? p?.price ?? 0) + extra;
-  };
-  const thisTotal = thisItems.reduce((sum, i) => sum + lineUnit(i) * i.quantity, 0);
+  const thisTotal = shopTotal;
+  // a closed shop with Scheduled delivery on still takes orders for later (checkout shows the time windows)
+  const canOrder = s.is_open || canOrderWhileClosed(cfg?.delivery, s);
   const qtyOf = (id: string) => thisItems.filter((i) => i.product_id === id).reduce((n, i) => n + i.quantity, 0);
   const add = (productId: string, delta: number) => {
     // a shop's minimum order: the first add brings the minimum, and going below it removes the line
@@ -85,7 +116,21 @@ export default function StorePage() {
     if (delta < 0 && cur > 0 && cur - 1 < moq) d = -cur;
     const r = addToCart({ productId, vendorId: storeId, cityId, quantityDelta: d, isHotel: true });
     if (r.kind === 'hotelConflict') setConflict(r.pendingItem);
+    else if (delta > 0) storeFeedback.add(); else storeFeedback.remove();
   };
+  const toggleAlert = (p: MenuProduct) => {
+    const on = !alerts.includes(p.id);
+    setAlerts((a) => (on ? [...a, p.id] : a.filter((x) => x !== p.id)));
+    setStockAlert(p.id, on)
+      .then(() => { if (on) { storeFeedback.saved(); toast(`We'll tell you when ${p.name} is back`); } })
+      .catch(() => { setAlerts((a) => (on ? a.filter((x) => x !== p.id) : [...a, p.id])); storeFeedback.error(); toast('Could not save. Please try again.'); });
+  };
+  const h: ProductHandlers = {
+    qtyOf: (id) => qtyOf(id), alerted: (id) => alerts.includes(id),
+    onChange: (p, d) => add(p.id, d), onChoose: (p) => { setDetail(null); setCustomising(p); }, onQuote: (p) => { setDetail(null); setQuoting(p); },
+    onNotify: toggleAlert, onOpen: (p) => setDetail(p),
+  };
+  const bigShop = menu.products.length >= 30 && menu.categories.length >= 3;
   const addCustom = (r: CustomiseResult) => {
     if (!customising) return;
     const hasVariants = (customising.variants ?? []).some((v) => v.is_available);
@@ -93,9 +138,11 @@ export default function StorePage() {
     if (inCart) {
       // editing a line already in the cart: only the message / photo change, the quantity stays
       setCustomization(customising.id, null, r.note, r.photoPath);
+      storeFeedback.saved();
     } else {
       const res = addToCart({ productId: customising.id, vendorId: storeId, cityId, quantityDelta: r.quantity, isHotel: true, variantId: r.variantId, customNote: r.note, customPhotoPath: r.photoPath });
       if (res.kind === 'hotelConflict') { setConflict({ ...res.pendingItem, quantity: r.quantity, variant_id: r.variantId, custom_note: r.note, custom_photo_path: r.photoPath }); }
+      else storeFeedback.add();
     }
     setCustomising(null);
   };
@@ -105,6 +152,8 @@ export default function StorePage() {
       <div className="content-pad narrow stack">
         <StoreHero s={s} />
         <StoreInfo s={s} />
+        {!s.is_open && <ClosedShopNote info={s} cfg={cfg?.delivery} />}
+        {coupon && canOrder && <OfferStrip headline={couponHeadline(coupon)} code={coupon.code} />}
         {!find && <SponsoredSlot cityId={cityId} placement="store_page" />}
 
         <StoreRatingSection storeId={s.id} />
@@ -118,53 +167,34 @@ export default function StorePage() {
         {!find && (
           <div className="store-cats-sticky">
             <StoreCatTiles menu={menu} cat={cat} onSelect={setCat} />
+            {bigShop && (
+              <button className="sv2-aisle-open" onClick={() => setAisle(true)} data-testid="open-aisles">
+                <ShoppingBasket size={18} /> <span className="grow">Browse all {menu.products.length} items by category</span> <ChevronRight size={18} />
+              </button>
+            )}
           </div>
         )}
 
-        {shown.length === 0 && <EmptyState icon={<StoreIcon size={36} />} title="No products yet" text="This shop has not added products here." />}
-        <div className="store-product-grid">
-        {shown.map((p) => (
-          <div key={p.id} className={`store-product-row static${p.is_available ? '' : ' out'}`}>
-            <span className="store-product-img">{p.image_url ? <img src={p.image_url} alt="" loading="lazy" /> : <StoreIcon size={22} />}</span>
-            <span className="grow">
-              <strong className="block">{p.name}</strong>
-              <span className="muted small block">{p.unit ?? ''}{p.unit && p.unit_price != null ? ' · ' : ''}{p.unit_price != null ? `${rupee(p.unit_price)}/${p.unit_label}` : ''}</span>
-              {(p.min_order_qty ?? 1) > 1 && <span className="muted small block">Minimum order {p.min_order_qty}</span>}
-              {!p.is_available && <span className="closed-badge">Out of stock</span>}
-            </span>
-            <span className="store-product-price">
-              {(p.variants ?? []).some((v) => v.is_available) ? `from ${rupee(Math.min(...(p.variants ?? []).filter((v) => v.is_available).map((v) => v.price)))}` : rupee(p.price)}
-              {p.mrp != null && p.mrp > p.price && !(p.variants ?? []).some((v) => v.is_available) && (
-                <>
-                  <s className="muted small block">{rupee(p.mrp)}</s>
-                  <span className="open-badge">{Math.round(((p.mrp - p.price) * 100) / p.mrp)}% OFF</span>
-                </>
-              )}
-              {p.is_available && s.is_open && p.needs_quote && (
-                <button className="store-add-btn" onClick={() => setQuoting(p)} aria-label={`Get a quote for ${p.name}`}>Get a quote</button>
-              )}
-              {p.is_available && s.is_open && !p.needs_quote && (
-                p.is_customizable || (p.variants ?? []).some((v) => v.is_available) ? (
-                  <button className="store-add-btn" onClick={() => setCustomising(p)} aria-label={`Choose ${p.name}`}>
-                    {qtyOf(p.id) > 0 ? `${qtyOf(p.id)} in cart · ${(p.variants ?? []).length ? 'Add' : 'Edit'}` : (p.variants ?? []).length ? 'Choose' : 'Customise'}
-                  </button>
-                ) : qtyOf(p.id) > 0 ? (
-                  <QuantityStepper quantity={qtyOf(p.id)} onIncrease={() => add(p.id, 1)} onDecrease={() => add(p.id, -1)} />
-                ) : (
-                  <button className="store-add-btn" onClick={() => add(p.id, 1)} aria-label={`Add ${p.name}`}><Plus size={14} /> Add</button>
-                )
-              )}
-            </span>
-          </div>
-        ))}
+        {shown.length === 0 && <EmptyState icon={<StoreIcon size={36} />} title={find ? 'No match in this shop' : 'No products yet'} text={find ? 'Try another word.' : 'This shop has not added products here.'} />}
+        <div className="sv2-grid">
+          {shown.map((p) => <GridProductCard key={p.id} p={p} canOrder={canOrder} h={h} />)}
         </div>
-        {thisItems.length > 0 && <div style={{ height: 84 }} />}
+        {thisItems.length > 0 && <div style={{ height: 120 }} />}
       </div>
 
+      <div className="sv2-unlock-wrap"><DiscountUnlockedBanner title={unlocked} subtitle={freeAt ? `Your cart from this shop is above ₹${Math.trunc(freeAt)}` : null} /></div>
+
       <div className="floating-cart-wrap">
-        <StoreCallPill phone={s.phone} />
-        <FloatingCartButton itemCount={cartCount(thisItems)} total={thisTotal} onClick={() => navigate('/checkout/hotel')} />
+        <FloatingCartButton itemCount={cartCount(thisItems)} total={thisTotal} freeDeliveryAt={freeAt} onClick={() => navigate('/checkout/hotel')} />
       </div>
+
+      {detail && (
+        <ProductSheet p={detail} similar={menu.products.filter((x) => x.id !== detail.id && x.category_id === detail.category_id && x.is_available)} canOrder={canOrder} h={h} onClose={() => setDetail(null)} />
+      )}
+      {aisle && (
+        <AisleView menu={menu} start={cat === 'rec' ? null : cat} canOrder={canOrder} h={h} onClose={() => setAisle(false)}
+          footer={<div className="floating-cart-wrap"><FloatingCartButton itemCount={cartCount(thisItems)} total={thisTotal} freeDeliveryAt={freeAt} onClick={() => navigate('/checkout/hotel')} /></div>} />
+      )}
 
       <CustomiseSheet
         product={customising}
@@ -181,7 +211,7 @@ export default function StorePage() {
           storeId={storeId}
           userId={userId}
           onClose={() => setQuoting(null)}
-          onSent={() => { setQuoting(null); toast('Request sent. The shop will send you a price.'); navigate('/quotes'); }}
+          onSent={() => { setQuoting(null); storeFeedback.saved(); toast('Request sent. The shop will send you a price.'); navigate('/quotes'); }}
         />
       )}
 
@@ -194,6 +224,7 @@ export default function StorePage() {
         onConfirm={() => {
           forceClearHotelCartAndAdd(conflict!);
           setConflict(null);
+          storeFeedback.add();
           toast('Cart cleared and item added');
         }}
       />

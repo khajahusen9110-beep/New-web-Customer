@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { BadgeCheck, MessageSquareText, ShoppingBag, UserRound, X } from 'lucide-react';
 import { PageHeader, Spinner, toast } from '../components/ui';
 import { Turnstile, TURNSTILE_SITE_KEY } from '../components/Turnstile';
@@ -54,6 +54,9 @@ export default function AuthPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
+  // The server sends one OTP per number every 30 seconds. Remember the last send so that going back to edit
+  // the number and pressing Continue again within 30 s shows the OTP step again instead of a refused request.
+  const lastOtp = useRef<{ phone: string; at: number } | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaReset, setCaptchaReset] = useState(0);
   const [verifiedUserId, setVerifiedUserId] = useState('');
@@ -84,16 +87,26 @@ export default function AuthPage() {
       setError('Please complete the security check first.');
       return;
     }
+    const sinceLast = lastOtp.current?.phone === mobile ? Date.now() - lastOtp.current.at : Infinity;
+    if (!isResend && sinceLast < OTP_COOLDOWN_MS) {
+      setError(null);
+      setOtp('');
+      setStep('otp');
+      setCooldown(Math.ceil((OTP_COOLDOWN_MS - sinceLast) / 1000));
+      return;
+    }
+    if (loading) return;
     setLoading(true);
     setError(null);
     try {
       await sendPhoneOtp(mobile, captchaToken);
+      lastOtp.current = { phone: mobile, at: Date.now() };
       setStep('otp');
       setOtp('');
       setCooldown(30);
       toast(`OTP ${isResend ? 'resent' : 'sent'} to ${toE164(mobile)}`);
     } catch (e) {
-      setError(errorMessage(e, 'Failed to send OTP. Please check your number.'));
+      setError(friendlyOtpError(errorMessage(e, 'Failed to send OTP. Please check your number.')));
     } finally {
       setLoading(false);
       // Security-check tokens are single-use: get a fresh one for the next request.
@@ -250,7 +263,9 @@ export default function AuthPage() {
             >
               {loading ? <Spinner size={22} light /> : 'Continue'}
             </button>
-            <p className="muted small center">By continuing, you agree to Sndmart's Terms of Service and Privacy Policy.</p>
+            <p className="muted small center">
+              By continuing, you agree to Sndmart's <Link to="/terms">Terms of Service</Link> and <Link to="/privacy">Privacy Policy</Link>.
+            </p>
           </form>
         )}
 
@@ -345,4 +360,14 @@ export default function AuthPage() {
       </div>
     </div>
   );
+}
+
+const OTP_COOLDOWN_MS = 30_000;
+
+/**
+ * Supabase Auth reports a refused or failed OTP send from the SMS hook as
+ * "Service currently unavailable due to hook", which means nothing to a customer.
+ */
+function friendlyOtpError(message: string): string {
+  return /due to hook|http 500/i.test(message) ? 'Could not send the OTP just now. Please wait 30 seconds and try again.' : message;
 }

@@ -16,7 +16,7 @@ function resolveSiteUrl(env: Record<string, string>): string {
 
 // Only these pages are public; everything else needs login and is kept out of search results.
 // Guests opening "/" are sent to /auth (the login page), so /auth must stay crawlable.
-const PUBLIC_PATHS = ['/'];
+const PUBLIC_PATHS = ['/', '/privacy', '/terms'];
 const PRIVATE_PATHS = [
   '/onboarding',
   '/cart',

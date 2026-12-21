@@ -55,6 +55,9 @@ const AddressBookPage = lazy(() => import('./pages/AddressBookPage'));
 const EditProfilePage = lazy(() => import('./pages/EditProfilePage'));
 const HelpSupportPage = lazy(() => import('./pages/HelpSupportPage'));
 const PayPage = lazy(() => import('./pages/PayPage'));
+const PrivacyPage = lazy(() => import('./pages/LegalPages').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazy(() => import('./pages/LegalPages').then((m) => ({ default: m.TermsPage })));
+const DeleteAccountPage = lazy(() => import('./pages/DeleteAccountPage'));
 const MarketHomePage = lazy(() => import('./pages/market/MarketHomePage'));
 const DealsHomePage = lazy(() => import('./pages/deals/DealsPages').then((m) => ({ default: m.DealsHomePage })));
 const DealsListPage = lazy(() => import('./pages/deals/DealsPages').then((m) => ({ default: m.DealsListPage })));
@@ -312,6 +315,11 @@ export default function App() {
         <Routes>
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/pay" element={<PayPage />} />
+          {/* Public legal pages: linked from the app, the login screen and the Play Store listing. */}
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          {/* Public: Play Store asks for a web address where customers can delete their account. */}
+          <Route path="/delete-account" element={<DeleteAccountPage />} />
           <Route
             path="/onboarding"
             element={

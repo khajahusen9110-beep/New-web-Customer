@@ -49,6 +49,8 @@ import { supabase } from '../lib/supabase';
 import { isStoreVendor } from '../lib/storeVendor';
 import { getStoresConfig, type StoreDeliveryCfg } from '../lib/stores';
 import { StoreDeliveryPicker, type StoreDeliveryChoice } from './stores/StoreDeliveryPicker';
+import { MissingItemChoiceCard } from './stores/v2';
+import { noteWithMissingChoice, type MissingItemChoice } from '../lib/storesRules';
 import { useCart } from '../store/cart';
 import { trackEvent } from '../lib/analytics';
 
@@ -161,6 +163,8 @@ export default function CheckoutPage() {
   const paymentMethods = (codAllowed ? PAYMENT_METHODS : PAYMENT_METHODS.filter((m) => m.key !== 'cod')).filter((m) => !multiShop || m.key === 'cod');
   // Cooking (shown to the vendor) + delivery (shown to the delivery partner) instructions.
   const [cookingInstructions, setCookingInstructions] = useState('');
+  // Shops: what to do when an item is not available (sent to the shop at the top of the order note)
+  const [missingChoice, setMissingChoice] = useState<MissingItemChoice>('call');
   const [deliveryInstructions, setDeliveryInstructions] = useState('');
   const [offersOn, setOffersOn] = useState(true);
   const offersTouched = useRef(false);
@@ -512,7 +516,7 @@ export default function CheckoutPage() {
         couponCode: previewCoupon ? appliedCode : null,
         items: available.map((l) => l.cartItem),
         useWallet: walletApplied > 0,
-        cookingInstructions,
+        cookingInstructions: isStore ? (noteWithMissingChoice(cookingInstructions.slice(0, 400), missingChoice) ?? '') : cookingInstructions,
         deliveryInstructions,
         storeDelivery: isStore ? storeChoice : null,
       });
@@ -663,6 +667,7 @@ export default function CheckoutPage() {
           {isStore && storeCfg && (
             <StoreDeliveryPicker cfg={storeCfg} shopOpen={true} leadHours={storeLeadHours} value={storeChoice} onChange={setStoreChoice} />
           )}
+          {isStore && <MissingItemChoiceCard value={missingChoice} onChange={setMissingChoice} />}
 
           {/* Delivery option */}
           {!isStore && (

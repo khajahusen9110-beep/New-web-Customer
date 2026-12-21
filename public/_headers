@@ -15,3 +15,8 @@
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(self "https://api.razorpay.com" "https://checkout.razorpay.com")
+
+# Android App Links: lets https://sndmart.in/market/... links open the Sndmart app directly.
+/.well-known/assetlinks.json
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *
