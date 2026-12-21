@@ -12,9 +12,9 @@ import { useSession } from '../store/session';
  */
 const LEGAL = {
   /** The registered business name (proprietorship / LLP / company) that runs Sndmart. */
-  businessName: '[Registered business name]',
+  businessName: 'SND MART',
   /** Postal address of the business. */
-  address: '[Registered address], Sindhanur, Karnataka, India',
+  address: 'Sindhanur, Karnataka, India',
   /** Grievance Officer (required in India under the IT Rules and the DPDP Act). */
   grievanceOfficer: '[Name of Grievance Officer]',
   email: 'sndmartt@gmail.com',
