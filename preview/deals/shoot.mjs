@@ -35,15 +35,19 @@ for (const [kind, vp] of [['phone', { width: 412, height: 915 }], ['desktop', { 
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: kind === 'phone' ? 2 : 1, isMobile: kind === 'phone', hasTouch: kind === 'phone' });
   const page = await ctx.newPage();
   await wire(page);
+  page.on('pageerror', (e) => console.log('pageerror', e.message));
   const shots = [['01_home', '/deals', true], ['02_category', '/deals/c/fashion_men', false], ['03_deal', '/deals/d1', true]];
   for (const [name, path, full] of shots) {
-    await page.goto(base + path, { waitUntil: 'networkidle' });
+    await page.goto(base + '/preview-deals.html?p=' + encodeURIComponent(path), { waitUntil: 'load' });
+    await page.waitForSelector('.dl', { timeout: 20000 }).catch(() => console.log('no .dl on', path));
+    await page.waitForTimeout(1200);
     await page.waitForTimeout(700);
     await page.screenshot({ path: `${out}/${kind}_${name}.png`, fullPage: full });
     console.log('shot', kind, name);
   }
   if (kind === 'phone') {
-    await page.goto(base + '/deals', { waitUntil: 'networkidle' });
+    await page.goto(base + '/preview-deals.html?p=%2Fdeals', { waitUntil: 'load' });
+    await page.waitForTimeout(1500);
     await page.evaluate(() => window.scrollTo(0, 1250));
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${out}/${kind}_04_home_shelves.png` });

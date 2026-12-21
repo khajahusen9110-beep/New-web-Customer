@@ -1,6 +1,0 @@
-shot phone 01_home
-shot phone 02_category
-shot phone 03_deal
-shot desktop 01_home
-shot desktop 02_category
-shot desktop 03_deal
