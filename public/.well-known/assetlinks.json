@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.sndmart.app",
+      "sha256_cert_fingerprints": [
+        "41:F3:16:2D:E5:9C:B4:CA:6B:DE:BC:A2:40:0C:A6:30:BD:28:88:45:CD:40:08:CD:05:CA:3F:27:49:E3:B0:87"
+      ]
+    }
+  }
+]

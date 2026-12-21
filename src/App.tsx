@@ -55,6 +55,8 @@ const AddressBookPage = lazy(() => import('./pages/AddressBookPage'));
 const EditProfilePage = lazy(() => import('./pages/EditProfilePage'));
 const HelpSupportPage = lazy(() => import('./pages/HelpSupportPage'));
 const PayPage = lazy(() => import('./pages/PayPage'));
+const PrivacyPage = lazy(() => import('./pages/LegalPages').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazy(() => import('./pages/LegalPages').then((m) => ({ default: m.TermsPage })));
 const MarketHomePage = lazy(() => import('./pages/market/MarketHomePage'));
 const MarketDetailPage = lazy(() => import('./pages/market/MarketDetailPage'));
 const MarketOffersPage = lazy(() => import('./pages/market/MarketOffersPage'));
@@ -309,6 +311,9 @@ export default function App() {
         <Routes>
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/pay" element={<PayPage />} />
+          {/* Public legal pages: linked from the app, the login screen and the Play Store listing. */}
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
           <Route
             path="/onboarding"
             element={
