@@ -12,6 +12,7 @@ import {
   addMedia, compressMarketPhoto, createDraft, deviceHash, getCategories, getDetail, getFields, getMarketSettings, perceptualHash, publishListing, scamCheck,
   sha256Hex, uploadMarketFile, MEDIA_BUCKET, PRIVATE_BUCKET,
 } from '../../lib/marketApi';
+import { getJobTypes, takeVoiceDraft, type VoiceJobDraft } from '../../lib/sections';
 import { CategoryIcon, Field, Notice, PriceText, TopBar } from './parts';
 import { currentFix, type Fix } from './location';
 
@@ -60,7 +61,22 @@ export default function MarketPostPage() {
     setLocating(true);
     void currentFix().then((f) => { setDeviceFix(f); setLocating(false); });
   };
-  useEffect(() => { getCategories().then(setCats).catch((e: Error) => setError(e.message)); }, []);
+  // Local work is paid by the day; a voice post from Jobs fills the form (the person checks it before posting)
+  const [localIds, setLocalIds] = useState<Set<string>>(new Set());
+  const [voiceDraft] = useState<VoiceJobDraft | null>(() => takeVoiceDraft());
+  useEffect(() => {
+    getCategories().then(setCats).catch((e: Error) => setError(e.message));
+    void getJobTypes().then((t) => setLocalIds(new Set(Object.keys(t).filter((k) => t[k] === 'local'))));
+  }, []);
+  useEffect(() => {
+    if (!voiceDraft || !cats.length) return;
+    const c = cats.find((x) => x.id === voiceDraft.categoryId);
+    if (c) { setParentId(c.parentId); setCatId(c.id); }
+    setTitle(voiceDraft.title);
+    setDesc(voiceDraft.description);
+    if (voiceDraft.price) setPrice(voiceDraft.price);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cats.length]);
   useEffect(() => {
     if (city?.id) getMarketSettings(city.id).then((s) => { setRadiusKm(s.postRadiusKm); setNeedSelfie(s.requirePlaceSelfie); setNeedVideo(s.requireListingVideo); }).catch(() => undefined);
     locate();
@@ -76,9 +92,10 @@ export default function MarketPostPage() {
   const isSale = !!cat && !isJob && isSaleCategory(cat.name);
 
   useEffect(() => {
-    setValues({});
+    const fromVoice = voiceDraft && voiceDraft.categoryId && voiceDraft.categoryId === catId ? voiceDraft : null;
+    setValues(fromVoice ? { ...fromVoice.values } : {});
     setFields([]);
-    setPeriod(cat && !isSale && (isRent || isJob) ? 'month' : 'once');
+    setPeriod(fromVoice ? fromVoice.period : catId && localIds.has(catId) ? 'day' : cat && !isSale && (isRent || isJob) ? 'month' : 'once');
     if (catId) getFields(catId).then(setFields).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catId]);

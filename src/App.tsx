@@ -34,6 +34,9 @@ import HomePage from './pages/HomePage';
 
 // Login and home load with the app; every other page is downloaded the first time it is opened
 // (and the main tabs are prefetched once the browser is idle, see prefetchTabs).
+const HubPage = lazy(() => import('./pages/hub/HubPage'));
+const HubSearchPage = lazy(() => import('./pages/hub/HubSearchPage'));
+const JobsPage = lazy(() => import('./pages/market/JobsPage'));
 const LocationOnboardingPage = lazy(() => import('./pages/LocationOnboardingPage'));
 const HotelMenuPage = lazy(() => import('./pages/HotelMenuPage'));
 const CartPage = lazy(() => import('./pages/CartPage'));
@@ -324,7 +327,9 @@ export default function App() {
               </RequireOnboarded>
             }
           >
-            <Route path="/" element={<HomePage />} />
+            {/* the all-in-one home; Food and Grocery (the old home) open at /home?mode=... */}
+            <Route path="/" element={<HubPage />} />
+            <Route path="/home" element={<HomePage />} />
             <Route path="/cart" element={<CartPage />} />
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/profile" element={<ProfilePage />} />
@@ -362,6 +367,9 @@ export default function App() {
             }
           >
             <Route path="/market" element={<MarketHomePage />} />
+            <Route path="/market/s/:section" element={<MarketHomePage />} />
+            <Route path="/jobs" element={<JobsPage />} />
+            <Route path="/search" element={<HubSearchPage />} />
             <Route path="/market/offers" element={<MarketOffersPage />} />
             <Route path="/market/saved" element={<MarketSavedPage />} />
             <Route path="/market/sell" element={<MarketSellPage />} />
