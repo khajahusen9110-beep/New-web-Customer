@@ -14,6 +14,8 @@ import { buildTheme, type Theme } from './theme';
 import { trackVisit } from './track';
 import { getCartCopy, saveCartCopy, useExtras } from './marketing';
 import AiHelper from './AiHelper';
+import { hasKannada, useLang, type Translations } from './language';
+import { useCompare } from './compare';
 import './storefront.css';
 
 const CheckoutPage = lazy(() => import('./CheckoutPage'));
@@ -23,6 +25,7 @@ const PosterPage = lazy(() => import('./PosterPage'));
 const ProductPage = lazy(() => import('./ProductPage'));
 const AccountPage = lazy(() => import('./AccountPage'));
 const BillPage = lazy(() => import('./BillPage'));
+const ComparePage = lazy(() => import('./ComparePage'));
 
 export const SNDMART_APP_URL = 'https://play.google.com/store/apps/details?id=in.sndmart.app';
 
@@ -179,6 +182,22 @@ function PoweredBySndmart() {
   );
 }
 
+function LangSwitch() {
+  const { lang, tr, setLang } = useLang();
+  if (!hasKannada(tr)) return null;
+  return (
+    <button className="sf-link sf-lang" onClick={() => setLang(lang === 'kn' ? 'en' : 'kn')} aria-label={lang === 'kn' ? 'Show in English' : 'ಕನ್ನಡದಲ್ಲಿ ತೋರಿಸಿ'}>
+      {lang === 'kn' ? 'English' : 'ಕನ್ನಡ'}
+    </button>
+  );
+}
+
+function CompareLink() {
+  const n = useCompare((c) => c.ids.length);
+  if (n < 2) return null;
+  return <Link to="/compare" className="sf-link">Compare ({n})</Link>;
+}
+
 export function SfHeader({ title, back }: { title?: string; back?: string }) {
   const sf = useStorefront();
   const count = useSfCart((s) => cartCount(s.lines));
@@ -195,6 +214,8 @@ export function SfHeader({ title, back }: { title?: string; back?: string }) {
       <Link to="/" className="sf-title">
         {title ?? sf.vendor.name}
       </Link>
+      <LangSwitch />
+      <CompareLink />
       <Link to="/orders" className="sf-link">
         My orders
       </Link>
@@ -347,6 +368,11 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
   const isLoggedIn = useSession((s) => s.isLoggedIn);
   useEffect(() => {
     if (sf && !sf.preview) useExtras.getState().load(sf.id);
+    if (!sf) return;
+    useCompare.getState().load(sf.id);
+    let live = true;
+    supabase.rpc('get_storefront_translations', { p_storefront_id: sf.id }).then(({ data }) => { if (live) useLang.getState().setTr((data as Translations | null) ?? null); }, () => undefined);
+    return () => { live = false; };
   }, [sf]);
   useEffect(() => {
     if (!sf || sf.preview) return;
@@ -390,6 +416,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
               <Route path="/item/:id" element={<ProductPage />} />
               <Route path="/account" element={<AccountPage />} />
               <Route path="/bill/:id" element={<BillPage />} />
+              <Route path="/compare" element={<ComparePage />} />
               <Route path="*" element={<MenuPage />} />
             </Routes>
           </Suspense>

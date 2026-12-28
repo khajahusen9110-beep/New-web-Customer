@@ -505,3 +505,12 @@
 .sf-ai-input button { border: 0; border-radius: 10px; padding: 0 12px; background: var(--sf-primary); color: var(--sf-on-primary); cursor: pointer; }
 .sf-ai-input button:disabled { opacity: 0.5; }
 .sf-bulk { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--sf-accent, #16a34a); }
+.sf-lang { background: none; border: 0; cursor: pointer; font: inherit; }
+.sf-compare-btn { border: 1px solid var(--outline-soft); background: none; color: inherit; border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; margin-top: 4px; }
+.sf-compare-btn.on { border-color: var(--sf-primary); color: var(--sf-primary); font-weight: 700; }
+.sf-compare-wrap { overflow-x: auto; }
+.sf-compare { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sf-compare th, .sf-compare td { border-bottom: 1px solid var(--outline-soft); padding: 8px; text-align: left; vertical-align: top; min-width: 110px; }
+.sf-compare thead img { display: block; width: 72px; height: 72px; object-fit: contain; margin-bottom: 4px; }
+.sf-compare tbody th { font-weight: 600; opacity: 0.8; }
+.sf-empty-inline { padding: 32px 0; text-align: center; }

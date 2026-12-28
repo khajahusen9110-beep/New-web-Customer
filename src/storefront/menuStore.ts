@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { translateMenu, useLang } from './language';
 import { getStorefrontMenu, type MenuCategory } from './api';
 
 // The menu is loaded once and shared by the home page and the product pages. Prices are checked again at the checkout.
@@ -21,5 +22,8 @@ export function useMenu(storefrontId: string, previewToken: string | null) {
   useEffect(() => {
     if (kept?.key !== key || Date.now() - kept.at > FRESH_MS) load();
   }, [key, load]);
-  return { menu, error, load };
+  const lang = useLang((x) => x.lang);
+  const tr = useLang((x) => x.tr);
+  const shown = useMemo(() => (menu ? translateMenu(menu, tr, lang) : menu), [menu, tr, lang]);
+  return { menu: shown, error, load };
 }
