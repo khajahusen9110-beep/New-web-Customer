@@ -520,3 +520,6 @@
 .sf-branches li { display: flex; flex-direction: column; padding: 10px 12px; border: 1px solid var(--outline-soft); border-radius: 12px; }
 .sf-branches a { font-weight: 700; color: var(--sf-primary); text-decoration: none; }
 .sf-branches span { font-size: 13px; opacity: 0.75; }
+.sf-follow { max-width: 760px; margin: 16px auto 0; padding: 10px 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px dashed var(--outline-soft); border-radius: 12px; font-size: 14px; }
+.sf-follow span { flex: 1; min-width: 180px; }
+.sf-follow button { background: none; border: 0; cursor: pointer; font: inherit; font-weight: 700; color: var(--sf-primary); }

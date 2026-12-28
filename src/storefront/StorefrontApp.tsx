@@ -15,6 +15,7 @@ import { trackVisit } from './track';
 import { getCartCopy, saveCartCopy, useExtras } from './marketing';
 import AiHelper from './AiHelper';
 import Branches from './Branches';
+import OfferFollow from './OfferFollow';
 import { hasKannada, useLang, type Translations } from './language';
 import { useCompare } from './compare';
 import './storefront.css';
@@ -421,6 +422,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
               <Route path="*" element={<MenuPage />} />
             </Routes>
           </Suspense>
+          {!sf.preview && sf.status === 'live' && <OfferFollow storefrontId={sf.id} />}
           {!sf.preview && <Branches storefrontId={sf.id} />}
           {sf.badge_enabled && <PoweredBySndmart />}
           <BottomBar />
