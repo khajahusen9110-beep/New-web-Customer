@@ -8,6 +8,7 @@ import { getStorefront, getStorefrontPreview, type Storefront, type WebsiteDesig
 import { cartCount, useSfCart } from './cart';
 import { currentPreviewToken, slugFromKey } from './detect';
 import MenuPage from './MenuPage';
+import { buildTheme, type Theme } from './theme';
 import './storefront.css';
 
 const CheckoutPage = lazy(() => import('./CheckoutPage'));
@@ -29,6 +30,10 @@ export function useStorefront(): Storefront {
 export function usePreviewToken(): string | null {
   return useContext(PreviewContext);
 }
+/** "hotel" or "shop", for sentences the customer reads. */
+export const sellerWord = (sf: Storefront) => (sf.kind === 'shop' ? 'shop' : 'hotel');
+/** Who brings the order: the seller itself, or a Sndmart rider. */
+export const deliveredByText = (sf: Storefront) => (sf.delivery_by === 'vendor' ? `Delivered by ${sf.vendor.name}.` : 'Delivered by Sndmart riders.');
 /** Ordering is off in preview (the hotel is only looking) and when the website is not taking orders. */
 export function useCanOrder(): boolean {
   const sf = useStorefront();
@@ -44,17 +49,19 @@ const FONTS: Record<WebsiteDesign['font'], { family: string; google?: string }> 
   nunito: { family: "'Nunito', sans-serif", google: 'Nunito:wght@400;700;800' },
 };
 const RADIUS: Record<WebsiteDesign['button_style'], string> = { rounded: '12px', pill: '999px', square: '4px' };
-const HEX = /^#[0-9a-f]{6}$/i;
 
 /** CSS variables for the website's colours, font and button shape. */
-function designStyle(sf: Storefront | null | undefined): CSSProperties {
-  const c = sf?.design?.colors ?? {};
-  const pick = (v: string | undefined, fallback: string) => (v && HEX.test(v) ? v : fallback);
+function designStyle(sf: Storefront | null | undefined, theme: Theme): CSSProperties {
   return {
-    '--sf-primary': pick(c.primary, pick(sf?.theme?.primary_color, '#e23744')),
-    '--sf-accent': pick(c.accent, '#16a34a'),
-    '--sf-bg': pick(c.background, '#fafafa'),
-    '--sf-text': pick(c.text, '#1e293b'),
+    '--sf-primary': theme.primary,
+    '--sf-on-primary': theme.onPrimary,
+    '--sf-primary-text': theme.primaryText,
+    '--sf-accent': theme.accent,
+    '--sf-bg': theme.background,
+    '--sf-text': theme.text,
+    '--sf-muted': theme.muted,
+    '--sf-surface': theme.surface,
+    '--sf-line': theme.line,
     '--sf-radius': RADIUS[sf?.design?.button_style ?? 'rounded'] ?? '12px',
     fontFamily: FONTS[sf?.design?.font ?? 'system']?.family ?? 'inherit',
   } as CSSProperties;
@@ -162,7 +169,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
     useSfCart.getState().useStorefront(sf.id);
     document.title = (sf.preview ? 'Preview: ' : '') + (sf.seo_title || `${sf.vendor.name} - order online`);
     const meta = document.querySelector('meta[name="description"]');
-    meta?.setAttribute('content', sf.seo_description || `Order from ${sf.vendor.name} directly${sf.tagline ? `: ${sf.tagline}` : ''}. Delivered by Sndmart.`);
+    meta?.setAttribute('content', sf.seo_description || `Order from ${sf.vendor.name} directly${sf.tagline ? `: ${sf.tagline}` : ''}. ${deliveredByText(sf)}`);
     // a preview is private: keep search engines away from it
     if (sf.preview && !document.querySelector('meta[name="robots"]')) {
       const robots = document.createElement('meta');
@@ -173,7 +180,8 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
   }, [sf]);
 
   useWebsiteFont(sf?.design?.font);
-  const style = useMemo(() => designStyle(sf), [sf]);
+  const theme = useMemo(() => buildTheme(sf?.design?.colors, sf?.theme?.primary_color), [sf]);
+  const style = useMemo(() => designStyle(sf, theme), [sf, theme]);
 
   if (!isSupabaseConfigured) return <div className="sf-empty">This website is not set up yet.</div>;
   if (error) return <div className="sf-empty">{error}</div>;
@@ -191,7 +199,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
   return (
     <StorefrontContext.Provider value={sf}>
       <PreviewContext.Provider value={sf.preview ? previewToken : null}>
-        <div className={`sf sf-layout-${layout}`} style={style}>
+        <div className={`sf sf-layout-${layout}${theme.dark ? ' sf-dark' : ''}`} style={style}>
           {sf.preview && (
             <div className="sf-preview-bar">
               Preview{sf.status === 'draft' ? ' (website not live yet)' : ''}: customers see this only after you tap Publish in the app. Ordering is off here.

@@ -4,9 +4,11 @@ import { Turnstile, TURNSTILE_SITE_KEY } from '../components/Turnstile';
 import { createProfile, getProfile, sendPhoneOtp, verifyPhoneOtp } from '../lib/repository';
 import { errorMessage, isValidPhoneNumber, toE164 } from '../lib/utils';
 import { useSession } from '../store/session';
+import { sellerWord, useStorefront } from './StorefrontApp';
 
 /** Phone OTP sign-in for the hotel website. Uses the same Sndmart account as the app, without signing the app out. */
 export default function SfLogin({ onDone }: { onDone: () => void }) {
+  const sf = useStorefront();
   const [step, setStep] = useState<'phone' | 'otp' | 'name'>('phone');
   const [mobile, setMobile] = useState('');
   const [otp, setOtp] = useState('');
@@ -114,7 +116,7 @@ export default function SfLogin({ onDone }: { onDone: () => void }) {
         </>
       )}
       {error && <p className="sf-error">{error}</p>}
-      <p className="sf-muted sf-small">You sign in with your Sndmart account. The hotel sees your name and mobile number for this order.</p>
+      <p className="sf-muted sf-small">You sign in with your Sndmart account. {sf.delivery_by === 'vendor' ? `${sf.vendor.name} sees your name, number and address, because it delivers the order itself.` : `The ${sellerWord(sf)} sees only your name; your number goes to the Sndmart rider who brings the order.`}</p>
     </div>
   );
 }

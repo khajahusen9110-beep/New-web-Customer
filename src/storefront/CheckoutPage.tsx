@@ -10,7 +10,7 @@ import { getWebsiteQuote, placeWebsiteOrder, type Quote } from './api';
 import { cartSubtotal, linePrice, useSfCart } from './cart';
 import { payWebsiteOrder } from './pay';
 import SfLogin from './SfLogin';
-import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
+import { deliveredByText, SfHeader, SfPage, useStorefront } from './StorefrontApp';
 
 export default function CheckoutPage() {
   const sf = useStorefront();
@@ -205,7 +205,7 @@ export default function CheckoutPage() {
                       ? `Pay ${rupees(codAdvance.advance, 2)} advance & place order`
                       : `Place order • ${rupees(quote.total, 2)}`)}
               </button>
-              <p className="sf-muted sf-small">Delivered by Sndmart riders.</p>
+              <p className="sf-muted sf-small">{deliveredByText(sf)}</p>
             </div>
           </>
         )}

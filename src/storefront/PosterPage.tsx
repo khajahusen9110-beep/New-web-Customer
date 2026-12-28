@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { useStorefront } from './StorefrontApp';
+import { deliveredByText, useStorefront } from './StorefrontApp';
 
 /** A printable A4 poster with the website's QR code (the vendor app's "QR poster" button opens this page). */
 export default function PosterPage() {
@@ -16,7 +16,7 @@ export default function PosterPage() {
       <p className="sf-poster-lead">Scan to order directly from us</p>
       {qr ? <img src={qr} alt={`QR code for ${sf.url}`} className="sf-poster-qr" /> : <div className="sf-poster-qr" />}
       <p className="sf-poster-url">{sf.url.replace(/^https?:\/\//, '')}</p>
-      <p className="sf-poster-note">Direct rates • Delivered by Sndmart</p>
+      <p className="sf-poster-note">Direct rates • {deliveredByText(sf).replace(/\.$/, '')}</p>
       <button className="sf-btn sf-noprint" onClick={() => window.print()}>
         Print poster
       </button>

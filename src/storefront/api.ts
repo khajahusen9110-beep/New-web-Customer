@@ -43,6 +43,8 @@ export interface Storefront {
   kind?: 'hotel' | 'shop';
   /** the shop's Sndmart category, e.g. "Kirana & Grocery" (null for a hotel) */
   category?: string | null;
+  /** who brings the orders: 'vendor' (the hotel or shop itself) or 'sndmart' (a Sndmart rider) */
+  delivery_by?: 'vendor' | 'sndmart';
   design: WebsiteDesign;
   url: string;
   tagline: string | null;
