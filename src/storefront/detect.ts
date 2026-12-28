@@ -14,7 +14,7 @@ const CUSTOM_DOMAINS_ON = (import.meta.env.VITE_CUSTOM_DOMAIN_STOREFRONTS as str
 const SITE_HOST = ((import.meta.env.VITE_SITE_URL as string | undefined) ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[/:].*$/, '');
 
 /** Sub-domains of the base domain that belong to Sndmart itself, never to a hotel. */
-const RESERVED = new Set(['www', 'app', 'api', 'admin', 'm', 'web', 'partner', 'vendor', 'rider', 'cityadmin', 'superadmin', 'staging', 'dev', 'test', 'demo', 'stores']);
+const RESERVED = new Set(['www', 'app', 'api', 'admin', 'm', 'web', 'partner', 'vendor', 'rider', 'cityadmin', 'superadmin', 'staging', 'dev', 'test', 'demo', 'stores', 'agent']);
 
 const SLUG_RE = /^[a-z0-9]([a-z0-9-]{1,28}[a-z0-9])$/;
 const DOMAIN_RE = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;

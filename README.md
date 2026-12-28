@@ -142,6 +142,9 @@ app's Preview button) shows the hotel's unpublished draft, also before the websi
 To go live:
 - point a wildcard DNS record `*.sndmart.in` at the host that serves this build, and add the wildcard
   domain (with SSL) in Vercel / Cloudflare;
+- on Cloudflare Workers: a proxied `AAAA *` record to `100::` and the routes `*.sndmart.in/*` and `*/*` to this Worker. **First** add
+  a route without a Worker for every other live name (`cityadmin.sndmart.in/*`, `agent.sndmart.in/*`): the more specific route
+  wins, otherwise those panels would open this website;
 - optional: `VITE_STOREFRONT_BASE_DOMAIN` if the hotel sites use another base domain (default `sndmart.in`);
 - vendors' own domains (monthly plan): the `website-domain` edge function registers them in Cloudflare for SaaS. Every host
   that is not `sndmart.in`, `*.sndmart.in`, `VITE_SITE_URL` or a preview host opens as a vendor's own domain;
