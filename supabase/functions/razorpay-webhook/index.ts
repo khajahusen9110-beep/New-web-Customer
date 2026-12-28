@@ -7,6 +7,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 //   payment.captured / order.paid : customer checkout (razorpay order_...).
 //   qr_code.credited              : a delivery partner's door-step scan-to-pay QR (qr_...).
 //   subscription.*                : Tiffin Pickup monthly auto-pay.
+//   Orders that are not a customer order are checked against the vendor website payments (plan, AI credits).
 
 async function hmacHex(secret: string, body: string): Promise<string> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -73,6 +74,19 @@ Deno.serve(async (req) => {
     if (!txn) { console.warn("razorpay-webhook: unknown qr", qrId); return new Response("unknown qr", { status: 200 }); }
     if (txn.status === "paid") return new Response("already paid", { status: 200 });
 
+    // ONE QR for a whole multi-shop trip: the transaction lists every order it covers. The database function
+    // checks the amount against the sum of those orders and marks them all paid online, once.
+    if (Array.isArray((txn.raw_response as { group_order_ids?: unknown } | null)?.group_order_ids)) {
+      const { data: n, error: gErr } = await admin.rpc("partner_group_qr_mark_paid", {
+        p_txn_id: txn.id,
+        p_payment: { id: payment.id, status: payment.status, method: payment.method, amount: payment.amount, vpa: payment.vpa ?? null, via: "qr_webhook" },
+      });
+      // A database error must be retried by Razorpay: answer with an error so it redelivers.
+      if (gErr) { console.error("razorpay-webhook: group qr failed", gErr.code); return new Response("retry", { status: 500 }); }
+      if (typeof n === "number" && n < 0) console.error("razorpay-webhook: group qr not applied for", qrId, n);
+      return new Response("ok", { status: 200 });
+    }
+
     const { data: order } = await admin.from("orders").select("id, total_amount").eq("id", txn.order_id).maybeSingle();
     if (!order || Math.round(Number(order.total_amount) * 100) !== Number(payment.amount)) {
       console.error("razorpay-webhook: qr amount mismatch for", qrId);
@@ -99,7 +113,15 @@ Deno.serve(async (req) => {
 
   const { data: txn } = await admin.from("payment_transactions")
     .select("id, order_id, status, raw_response").eq("provider", "razorpay").eq("provider_payment_id", rpOrderId).maybeSingle();
-  if (!txn) { console.warn("razorpay-webhook: unknown razorpay order", rpOrderId); return new Response("unknown order", { status: 200 }); }
+  if (!txn) {
+    // ---- A vendor paid for its own website (monthly plan or AI credits) ----
+    const { data: site, error: siteErr } = await admin.rpc("website_payment_mark_paid", { p_order_id: rpOrderId, p_payment_id: String(payment.id), p_amount_paise: payment.amount });
+    // PGRST202 = the website SQL is not on this database yet; every other error must be retried by Razorpay
+    if (siteErr && siteErr.code !== "PGRST202") { console.error("razorpay-webhook: website payment failed", siteErr.code); return new Response("retry", { status: 500 }); }
+    if (site === "amount_mismatch") console.error("razorpay-webhook: website payment amount mismatch for", rpOrderId);
+    if (site && site !== "not_found") return new Response("ok", { status: 200 });
+    console.warn("razorpay-webhook: unknown razorpay order", rpOrderId); return new Response("unknown order", { status: 200 });
+  }
   if (txn.status === "paid") return new Response("already paid", { status: 200 });
 
   const { data: order } = await admin.from("orders").select("id, total_amount").eq("id", txn.order_id).maybeSingle();
