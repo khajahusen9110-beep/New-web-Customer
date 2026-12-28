@@ -29,6 +29,8 @@ interface SfCartState {
   add: (line: Omit<SfCartLine, 'key' | 'quantity'>) => void;
   setQuantity: (key: string, quantity: number) => void;
   setNote: (key: string, note: string) => void;
+  /** puts a whole cart in place (it came from the vendor's own domain) */
+  replace: (lines: SfCartLine[], coupon: string) => void;
   setCoupon: (code: string) => void;
   clear: () => void;
 }
@@ -67,6 +69,7 @@ export const useSfCart = create<SfCartState>()(
             .map((l) => (l.key === key ? { ...l, quantity: Math.min(quantity, maxOf(l)) } : l)),
         }),
       setNote: (key, note) => set({ lines: get().lines.map((l) => (l.key === key ? { ...l, note: note.slice(0, 300) } : l)) }),
+      replace: (lines, coupon) => set({ lines, coupon }),
       setCoupon: (code) => set({ coupon: code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15) }),
       clear: () => set({ lines: [], coupon: '' }),
     }),

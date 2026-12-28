@@ -4,9 +4,10 @@ import { Home, ReceiptText, Search, ShoppingBag } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useSession } from '../store/session';
 import { CenterSpinner, ToastHost } from '../components/ui';
-import { getStorefront, getStorefrontPreview, type Storefront, type WebsiteDesign } from './api';
+import { getStorefront, getStorefrontMenu, getStorefrontPreview, type Storefront, type WebsiteDesign } from './api';
 import { cartCount, useSfCart } from './cart';
-import { currentPreviewToken, slugFromKey } from './detect';
+import { currentPreviewToken, isOwnDomain, slugFromKey } from './detect';
+import { handoffUrl, linesFromMenu, needsHomeAddress, readHandoff } from './handoff';
 import MenuPage from './MenuPage';
 import { buildTheme, type Theme } from './theme';
 import { trackVisit } from './track';
@@ -52,6 +53,23 @@ const FONTS: Record<WebsiteDesign['font'], { family: string; google?: string }> 
   nunito: { family: "'Nunito', sans-serif", google: 'Nunito:wght@400;700;800' },
 };
 const RADIUS: Record<WebsiteDesign['button_style'], string> = { rounded: '12px', pill: '999px', square: '4px' };
+
+/** When the customer last left this own domain for the checkout (0 = never). */
+const readLeft = () => {
+  try {
+    return Number(localStorage.getItem('sf-left')) || 0;
+  } catch {
+    return 0;
+  }
+};
+const writeLeft = (t: number) => {
+  try {
+    if (t) localStorage.setItem('sf-left', String(t));
+    else localStorage.removeItem('sf-left');
+  } catch {
+    // private mode: the cart simply stays
+  }
+};
 
 /** CSS variables for the website's colours, font and button shape. */
 function designStyle(sf: Storefront | null | undefined, theme: Theme): CSSProperties {
@@ -211,12 +229,43 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
     };
   }, [storefrontKey, previewToken, previewSlug]);
 
+  // a cart that comes from the vendor's own domain is put in place before the checkout is shown
+  const [arriving, setArriving] = useState(() => readHandoff(window.location.hash) !== null);
+  useEffect(() => {
+    if (!sf || !arriving) return;
+    const h = readHandoff(window.location.hash);
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    if (!h) return setArriving(false);
+    useSfCart.getState().useStorefront(sf.id);
+    getStorefrontMenu(sf.id)
+      .then((menu) => useSfCart.getState().replace(linesFromMenu(menu, h), h.c ?? ''))
+      .catch(() => undefined)
+      .finally(() => setArriving(false));
+  }, [sf, arriving]);
+
+  // on the vendor's own domain: sign-in, checkout and orders open on its Sndmart address
+  const { pathname } = useLocation();
+  const leaving = !!sf?.home_url && !sf.preview && isOwnDomain(storefrontKey) && needsHomeAddress(pathname);
+  useEffect(() => {
+    if (!leaving || !sf?.home_url) return;
+    const cart = useSfCart.getState();
+    writeLeft(Date.now());
+    window.location.replace(handoffUrl(sf.home_url, pathname, cart.storefrontId === sf.id ? cart.lines : [], cart.coupon));
+  }, [leaving, sf, pathname]);
+
   useEffect(() => {
     if (!sf) return;
     useSfCart.getState().useStorefront(sf.id);
+    // the order was most likely placed on the Sndmart address: do not show the old cart here for days
+    if (isOwnDomain(storefrontKey) && readLeft() > 0 && Date.now() - readLeft() > 30 * 60_000) {
+      useSfCart.getState().clear();
+      writeLeft(0);
+    }
     document.title = (sf.preview ? 'Preview: ' : '') + (sf.seo_title || `${sf.vendor.name} - order online`);
     const meta = document.querySelector('meta[name="description"]');
     meta?.setAttribute('content', sf.seo_description || `Order from ${sf.vendor.name} directly${sf.tagline ? `: ${sf.tagline}` : ''}. ${deliveredByText(sf)}`);
+    // search engines: one address per website, its own domain when it has one
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', sf.url.replace(/\/$/, '') + '/');
     // a preview is private: keep search engines away from it
     if (sf.preview && !document.querySelector('meta[name="robots"]')) {
       const robots = document.createElement('meta');
@@ -224,7 +273,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
       robots.content = 'noindex';
       document.head.appendChild(robots);
     }
-  }, [sf]);
+  }, [sf, storefrontKey]);
 
   useEffect(() => {
     // the poster page is opened by the vendor, the preview too: neither is a visitor
@@ -237,7 +286,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
 
   if (!isSupabaseConfigured) return <div className="sf-empty">This website is not set up yet.</div>;
   if (error) return <div className="sf-empty">{error}</div>;
-  if (sf === undefined || !authReady) return <CenterSpinner />;
+  if (sf === undefined || !authReady || arriving || leaving) return <CenterSpinner />;
   if (sf === null)
     return (
       <div className="sf-empty">

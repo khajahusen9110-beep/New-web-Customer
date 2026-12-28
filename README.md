@@ -143,6 +143,7 @@ To go live:
 - point a wildcard DNS record `*.sndmart.in` at the host that serves this build, and add the wildcard
   domain (with SSL) in Vercel / Cloudflare;
 - optional: `VITE_STOREFRONT_BASE_DOMAIN` if the hotel sites use another base domain (default `sndmart.in`);
-- hotels' own domains (Rs 999 plan): set `VITE_CUSTOM_DOMAIN_STOREFRONTS=true` on the deployment that answers for
-  `stores.sndmart.in` (where hotels point their CNAME), and add each verified domain as a custom hostname in Cloudflare.
-  Leave it unset on the deployment that serves the Sndmart app itself.
+- vendors' own domains (monthly plan): the `website-domain` edge function registers them in Cloudflare for SaaS. Every host
+  that is not `sndmart.in`, `*.sndmart.in`, `VITE_SITE_URL` or a preview host opens as a vendor's own domain;
+  `VITE_CUSTOM_DOMAIN_STOREFRONTS=false` switches that off for a deployment. On an own domain the website is shown there, but
+  sign-in, checkout and orders open on the website's `sndmart.in` address (see `src/storefront/handoff.ts`).

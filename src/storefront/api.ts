@@ -59,6 +59,8 @@ export interface Storefront {
   delivery_by?: 'vendor' | 'sndmart';
   design: WebsiteDesign;
   url: string;
+  /** its Sndmart address (slug.sndmart.in), also when url is the vendor's own domain */
+  home_url?: string;
   tagline: string | null;
   theme: { primary_color?: string } | null;
   badge_enabled: boolean;
