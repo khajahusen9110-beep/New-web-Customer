@@ -13,6 +13,21 @@ export interface StorefrontExtras {
   reviews: PublicReview[];
   loyalty: { earn_per_100: number; point_value: number; max_percent: number; min: number } | null;
   referral: { discount: number; min_order: number; reward_points: number } | null;
+  /** wholesale rates by product id: buy min_qty or more, pay price per piece (items without sizes only) */
+  bulk?: Record<string, BulkTier[]>;
+}
+export interface BulkTier { min_qty: number; price: number }
+
+/** The rate per piece at this quantity, or null when no wholesale rate applies. */
+export function bulkUnit(tiers: BulkTier[] | undefined, qty: number): number | null {
+  const hit = [...(tiers ?? [])].sort((a, b) => b.min_qty - a.min_qty).find((t) => qty >= t.min_qty);
+  return hit ? hit.price : null;
+}
+
+/** "10+ Rs 55 each · 25+ Rs 50 each", lowest quantity first. */
+export function bulkText(tiers: BulkTier[] | undefined): string {
+  return [...(tiers ?? [])].sort((a, b) => a.min_qty - b.min_qty)
+    .map((t) => `${t.min_qty}+ Rs ${Number.isInteger(t.price) ? t.price : t.price.toFixed(2)} each`).join(' · ');
 }
 export interface CustomerAccount {
   points: { balance: number; point_value: number; min: number; earn_per_100: number; history: { kind: string; points: number; note: string | null; on: string }[] } | null;

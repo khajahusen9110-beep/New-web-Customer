@@ -8,7 +8,7 @@ import { Icon } from './icons';
 import { askLink, BuyButton, ItemRow, noticeText, NoteInput, useItem } from './Items';
 import { useMenu } from './menuStore';
 import { ItemBadges, ReviewList, SalePrice, WishHeart } from './OffersUi';
-import { getProductReviews, rememberViewed, type PublicReview } from './marketing';
+import { bulkText, getProductReviews, rememberViewed, useExtras, type PublicReview } from './marketing';
 import { CartBar, SfHeader, SfPage, usePreviewToken, useStorefront } from './StorefrontApp';
 
 /** Photos to swipe through; the small ones below jump to a photo. */
@@ -50,6 +50,7 @@ function Product({ item, more }: { item: MenuItem; more: MenuItem[] }) {
   const sf = useStorefront();
   const s = useItem(item);
   const off = s.mrp != null ? percentOff(item) : 0;
+  const bulk = useExtras((x) => x.extras.bulk?.[item.id]);
   const ask = askLink(sf, item, false);
   const [reviews, setReviews] = useState<PublicReview[]>([]);
   useEffect(() => {
@@ -92,6 +93,7 @@ function Product({ item, more }: { item: MenuItem; more: MenuItem[] }) {
             )}
           </p>
           {!s.variant && item.unit && <p className="sf-item-facts">{item.unit}</p>}
+          {!item.ask_price && item.variants.length === 0 && bulk && <p className="sf-bulk">Wholesale rate: {bulkText(bulk)}</p>}
           {item.variants.length > 1 && (
             <div className="sf-sizes" role="radiogroup" aria-label="Size or option">
               {item.variants.map((v) => (

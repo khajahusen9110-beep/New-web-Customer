@@ -50,3 +50,14 @@ test('recently viewed: newest first, no repeats, at most 12', () => {
   const items = [{ id: 'a' }, { id: 'b' }] as never[];
   assert.deepEqual(pickItems(items, ['b', 'gone', 'a']).map((i: { id: string }) => i.id), ['b', 'a']);
 });
+
+test('wholesale rate by quantity', async () => {
+  const { bulkUnit, bulkText } = await import('../src/storefront/offers.ts');
+  const tiers = [{ min_qty: 25, price: 50 }, { min_qty: 10, price: 55 }];
+  assert.equal(bulkUnit(tiers, 5), null);
+  assert.equal(bulkUnit(tiers, 10), 55);
+  assert.equal(bulkUnit(tiers, 30), 50);
+  assert.equal(bulkUnit(undefined, 30), null);
+  assert.equal(bulkText(tiers), '10+ Rs 55 each · 25+ Rs 50 each');
+  assert.equal(bulkText([{ min_qty: 3, price: 9.5 }]), '3+ Rs 9.50 each');
+});

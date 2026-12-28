@@ -134,7 +134,7 @@ export interface Quote {
   coupon?: { code: string; discount: number; problem: string | null } | null;
   /** flash sale and buy-X-get-Y, already inside discount */
   offer_discount?: number;
-  offers?: { product_id: string; kind: 'flash' | 'bundle'; title: string; amount: number }[];
+  offers?: { product_id: string; kind: 'flash' | 'bundle' | 'bulk'; title: string; amount: number }[];
   /** the customer's points on this website (null fields when the shop has no points) */
   points?: { enabled: boolean; balance: number; used: number; value: number; point_value: number; min: number; max_percent: number; will_earn: number } | null;
   /** a friend's referral code that was typed */

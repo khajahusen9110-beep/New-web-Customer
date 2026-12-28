@@ -5,17 +5,20 @@ import { errorMessage } from '../lib/utils';
 // The vendor's own ways to bring orders back: flash sales, buy-X-get-Y offers, points, referral codes, reviews and the wishlist.
 // The server works out every discount again at the checkout; what is here only shows it.
 
-export type { Bundle, CustomerAccount, FlashSale, PublicReview, Rating, StorefrontExtras } from './offers';
-export { bundleFor, bundleText, flashFor, lineOffer, pickItems, pushRecent, ratingText, readRecent, rememberViewed, salePrice, timeLeft } from './offers';
+export type { BulkTier, Bundle, CustomerAccount, FlashSale, PublicReview, Rating, StorefrontExtras } from './offers';
+export { bulkText, bulkUnit, bundleFor, bundleText, flashFor, lineOffer, pickItems, pushRecent, ratingText, readRecent, rememberViewed, salePrice, timeLeft } from './offers';
 import type { CustomerAccount, PublicReview, StorefrontExtras } from './offers';
 
 const EMPTY: StorefrontExtras = { flash_sales: [], bundles: [], ratings: {}, store_rating: null, reviews: [], loyalty: null, referral: null };
 
 export async function getStorefrontExtras(storefrontId: string): Promise<StorefrontExtras> {
-  const { data, error } = await supabase.rpc('get_storefront_extras', { p_storefront_id: storefrontId });
+  const [{ data, error }, bulk] = await Promise.all([
+    supabase.rpc('get_storefront_extras', { p_storefront_id: storefrontId }),
+    supabase.rpc('get_storefront_bulk_prices', { p_storefront_id: storefrontId }).then((r) => (r.error ? {} : (r.data ?? {})), () => ({})),
+  ]);
   // the offers are extra: the website works without them
-  if (error || !data) return EMPTY;
-  return { ...EMPTY, ...(data as Partial<StorefrontExtras>) };
+  if (error || !data) return { ...EMPTY, bulk: bulk as StorefrontExtras['bulk'] };
+  return { ...EMPTY, ...(data as Partial<StorefrontExtras>), bulk: bulk as StorefrontExtras['bulk'] };
 }
 
 export async function getProductReviews(storefrontId: string, productId: string): Promise<PublicReview[]> {

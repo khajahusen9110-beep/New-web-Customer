@@ -504,3 +504,4 @@
 .sf-ai-input input { flex: 1; border: 1px solid var(--outline-soft); border-radius: 10px; padding: 8px 10px; font-size: 14px; background: transparent; color: inherit; }
 .sf-ai-input button { border: 0; border-radius: 10px; padding: 0 12px; background: var(--sf-primary); color: var(--sf-on-primary); cursor: pointer; }
 .sf-ai-input button:disabled { opacity: 0.5; }
+.sf-bulk { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--sf-accent, #16a34a); }
