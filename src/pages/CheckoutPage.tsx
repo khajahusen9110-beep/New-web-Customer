@@ -860,7 +860,7 @@ export default function CheckoutPage() {
                   maxLength={500}
                   value={cookingInstructions}
                   onChange={(e) => setCookingInstructions(e.target.value)}
-                  placeholder="e.g. kam teekha, pyaaz nahi"
+                  placeholder="e.g. less spicy, no onion"
                 />
               </label>
               <label className="field">
@@ -870,7 +870,7 @@ export default function CheckoutPage() {
                   maxLength={500}
                   value={deliveryInstructions}
                   onChange={(e) => setDeliveryInstructions(e.target.value)}
-                  placeholder="e.g. gate pe call karein, 2nd floor"
+                  placeholder="e.g. call at the gate, 2nd floor"
                 />
               </label>
             </div>

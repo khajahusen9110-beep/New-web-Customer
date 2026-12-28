@@ -21,6 +21,6 @@ export function showsHelper(pathname: string): boolean {
 /** Questions to start with, for a restaurant or a shop. */
 export function starterQuestions(kind: string | null | undefined): string[] {
   return kind === 'shop'
-    ? ['Delivery kitne baje tak hai?', 'Koi offer chal raha hai?', 'Cash on delivery hai?']
-    : ['Aaj ka special kya hai?', 'Veg mein kya hai?', 'Delivery fee kitni hai?'];
+    ? ['Until when do you deliver?', 'Are there any offers?', 'Is there cash on delivery?']
+    : ['What is special today?', 'What veg items do you have?', 'How much is the delivery fee?'];
 }

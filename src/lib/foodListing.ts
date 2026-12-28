@@ -233,7 +233,7 @@ export function offerMilestones(
   return out;
 }
 
-/** "₹60 aur add karo, 50% OFF unlock hoga" style nudge text, or null when nothing is left to unlock. */
+/** "Add ₹60 more to unlock 50% OFF" style nudge text, or null when nothing is left to unlock. */
 export function unlockNudgeText(cartTotal: number, milestones: OfferMilestone[]): string | null {
   const next = milestones.filter((m) => cartTotal > 0 && cartTotal < m.amount).sort((a, b) => a.amount - b.amount)[0];
   if (!next) return null;

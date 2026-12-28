@@ -10,7 +10,7 @@ import { chatHistory, cleanQuestion, showsHelper, starterQuestions, type ChatTur
 async function ask(storefrontId: string, question: string, turns: ChatTurn[]): Promise<string> {
   const { data, error } = await supabase.functions.invoke('website-ai', { body: { action: 'chat', storefront_id: storefrontId, question, history: chatHistory(turns) } });
   if (error) {
-    let msg = 'Abhi jawab nahi mil paya. Thodi der baad poochhein.';
+    let msg = 'We could not get an answer. Please ask again in a few minutes.';
     try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) msg = j.error; } catch { /* keep the default */ }
     throw new Error(msg);
   }
@@ -54,19 +54,19 @@ export default function AiHelper({ storefrontId, kind, name }: { storefrontId: s
 
   if (!open)
     return (
-      <button className="sf-ai-fab" onClick={() => setOpen(true)} aria-label="Sawal poochhein">
+      <button className="sf-ai-fab" onClick={() => setOpen(true)} aria-label="Ask a question">
         <MessageCircle size={22} />
-        <span>Sawal poochhein</span>
+        <span>Ask a question</span>
       </button>
     );
   return (
-    <div className="sf-ai-box" role="dialog" aria-label={`${name} se sawal`}>
+    <div className="sf-ai-box" role="dialog" aria-label={`Ask ${name}`}>
       <div className="sf-ai-head">
         <strong>{name} se poochhein</strong>
-        <button onClick={() => setOpen(false)} aria-label="Band karein"><X size={18} /></button>
+        <button onClick={() => setOpen(false)} aria-label="Close"><X size={18} /></button>
       </div>
       <div className="sf-ai-body">
-        <p className="sf-ai-note">AI jawab deta hai, website ki jaankari se. Order aap khud karte hain.</p>
+        <p className="sf-ai-note">AI answers from this website's information. You place the order yourself.</p>
         {turns.length === 0 && !pending && (
           <div className="sf-ai-starters">
             {starterQuestions(kind).map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
@@ -78,13 +78,13 @@ export default function AiHelper({ storefrontId, kind, name }: { storefrontId: s
             <div className="sf-ai-a">{t.a}</div>
           </div>
         ))}
-        {pending && (<><div className="sf-ai-q">{pending}</div><div className="sf-ai-a sf-ai-wait">Likh raha hai…</div></>)}
+        {pending && (<><div className="sf-ai-q">{pending}</div><div className="sf-ai-a sf-ai-wait">Writing…</div></>)}
         {problem && <div className="sf-ai-problem">{problem}</div>}
         <div ref={end} />
       </div>
       <form className="sf-ai-input" onSubmit={(e) => { e.preventDefault(); void send(text); }}>
-        <input value={text} maxLength={300} onChange={(e) => setText(e.target.value)} placeholder="Apna sawal likhein" aria-label="Apna sawal" />
-        <button type="submit" disabled={!cleanQuestion(text) || !!pending} aria-label="Bhejein"><Send size={18} /></button>
+        <input value={text} maxLength={300} onChange={(e) => setText(e.target.value)} placeholder="Write your question" aria-label="Your question" />
+        <button type="submit" disabled={!cleanQuestion(text) || !!pending} aria-label="Send"><Send size={18} /></button>
       </form>
     </div>
   );

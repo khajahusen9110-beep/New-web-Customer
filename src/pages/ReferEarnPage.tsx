@@ -37,7 +37,7 @@ export default function ReferEarnPage() {
   const friendReward = stats?.friend_reward ?? 30;
   const referrerReward = stats?.referrer_reward ?? 50;
   const minOrder = stats?.min_order_amount ?? 99;
-  const message = `Sndmart se order karo aur ${friendReward} rupaye paao! Mera referral code use karo: ${code}\n${SHARE_URL}`;
+  const message = `Order on Sndmart and get Rs ${friendReward}! Use my referral code: ${code}\n${SHARE_URL}`;
 
   const copyCode = () => {
     if (!code) return;

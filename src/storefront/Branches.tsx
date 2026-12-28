@@ -16,7 +16,7 @@ export default function Branches({ storefrontId }: { storefrontId: string }) {
   if (pathname !== '/' || list.length === 0) return null;
   return (
     <section className="sf-branches">
-      <h2>Hamari doosri branch</h2>
+      <h2>Our other branches</h2>
       <ul>
         {list.map((b) => (
           <li key={b.url}>

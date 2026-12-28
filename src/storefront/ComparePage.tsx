@@ -26,8 +26,8 @@ export default function ComparePage() {
       <SfPage wide>
         {!menu ? <CenterSpinner /> : items.length < 2 ? (
           <div className="sf-empty-inline">
-            <p>Compare karne ke liye kam se kam 2 products chunein.</p>
-            <Link to="/">Products dekhein</Link>
+            <p>Choose at least 2 products to compare.</p>
+            <Link to="/">See products</Link>
           </div>
         ) : (
           <div className="sf-compare-wrap">
@@ -39,7 +39,7 @@ export default function ComparePage() {
                     <th key={i.id}>
                       {i.image_url && <img src={i.image_url} alt="" />}
                       <Link to={`/item/${i.id}`}>{i.name}</Link>
-                      <button className="sf-link" onClick={() => toggle(i.id)}>Hatayein</button>
+                      <button className="sf-link" onClick={() => toggle(i.id)}>Remove</button>
                     </th>
                   ))}
                 </tr>
@@ -53,7 +53,7 @@ export default function ComparePage() {
                 ))}
               </tbody>
             </table>
-            <button className="sf-link" onClick={clear}>Sab hatayein</button>
+            <button className="sf-link" onClick={clear}>Remove all</button>
           </div>
         )}
       </SfPage>
@@ -68,7 +68,7 @@ export function CompareToggle({ id }: { id: string }) {
   const toggle = useCompare((c) => c.toggle);
   return (
     <button className={`sf-compare-btn${on ? ' on' : ''}`} onClick={() => toggle(id)} aria-pressed={on}>
-      {on ? '✓ Compare mein' : '+ Compare'}
+      {on ? '✓ In compare' : '+ Compare'}
     </button>
   );
 }

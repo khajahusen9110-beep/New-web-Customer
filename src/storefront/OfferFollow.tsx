@@ -6,7 +6,7 @@ import { enableNotifications, getNotificationPermissionStatus, isFirebaseConfigu
 import { useSession } from '../store/session';
 import { toast } from '../components/ui';
 
-// "Offers ki notification": the customer follows this shop's offers. The shop can send at most 1 a day and 3 a week.
+// "Offer notifications": the customer follows this shop's offers. The shop can send at most 1 a day and 3 a week.
 
 export default function OfferFollow({ storefrontId }: { storefrontId: string }) {
   const { pathname } = useLocation();
@@ -29,9 +29,9 @@ export default function OfferFollow({ storefrontId }: { storefrontId: string }) 
       setState({ ...state, following: data === true });
       // phone notifications need the browser's permission, asked only when the customer turns this on
       if (want && isFirebaseConfigured() && getNotificationPermissionStatus() === 'default') await enableNotifications();
-      toast(want ? 'Offers aane par aapko bata denge.' : 'Ab is dukaan ki offer notification nahi aayegi.');
+      toast(want ? 'We will tell you about new offers.' : 'You will not get offer notifications from this shop now.');
     } catch (e) {
-      toast((e as Error).message || 'Abhi nahi ho paya.');
+      toast((e as Error).message || 'That did not work.');
     } finally {
       setBusy(false);
     }
@@ -40,11 +40,11 @@ export default function OfferFollow({ storefrontId }: { storefrontId: string }) 
   return (
     <section className="sf-follow">
       <Bell size={18} />
-      <span>{state.following ? 'Is dukaan ke offers ki notification chalu hai.' : 'Is dukaan ke naye offers ki notification paayein.'}</span>
+      <span>{state.following ? 'Offer notifications from this shop are on.' : 'Get a notification for new offers from this shop.'}</span>
       {isLoggedIn ? (
-        <button className="sf-link" disabled={busy} onClick={toggle}>{state.following ? 'Band karein' : 'Chalu karein'}</button>
+        <button className="sf-link" disabled={busy} onClick={toggle}>{state.following ? 'Turn off' : 'Turn on'}</button>
       ) : (
-        <Link to="/account" className="sf-link">Login karke chalu karein</Link>
+        <Link to="/account" className="sf-link">Log in to turn on</Link>
       )}
     </section>
   );
