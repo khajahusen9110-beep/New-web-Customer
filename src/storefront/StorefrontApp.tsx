@@ -13,6 +13,7 @@ import MenuPage from './MenuPage';
 import { buildTheme, type Theme } from './theme';
 import { trackVisit } from './track';
 import { getCartCopy, saveCartCopy, useExtras } from './marketing';
+import AiHelper from './AiHelper';
 import './storefront.css';
 
 const CheckoutPage = lazy(() => import('./CheckoutPage'));
@@ -394,6 +395,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
           </Suspense>
           {sf.badge_enabled && <PoweredBySndmart />}
           <BottomBar />
+          {!sf.preview && sf.status === 'live' && <AiHelper storefrontId={sf.id} kind={sf.kind} name={sf.vendor.name} />}
           <ToastHost />
         </div>
       </PreviewContext.Provider>
