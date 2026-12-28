@@ -4,7 +4,7 @@
 // The cart travels in the part of the link after "#", which browsers never send to a server. Only ids, numbers and the
 // customer's own note are in it; names and prices are read again from the menu.
 import type { MenuCategory } from './api';
-import { lineKey, type SfCartLine } from './cart';
+import { customParts, lineKey, type SfCartLine } from './cart';
 
 export type HandoffLine = [productId: string, variantId: string | null, quantity: number, note?: string];
 export interface Handoff { l: HandoffLine[]; c?: string }
@@ -43,11 +43,11 @@ export function linesFromMenu(menu: MenuCategory[], h: Handoff): SfCartLine[] {
     const item = items.get(productId);
     const variant = item?.variants.find((v) => v.id === variantId) ?? null;
     const price = variant ? variant.price : item?.price;
-    if (!item || price == null || (variantId && !variant) || (!variant && item.sold_out)) return [];
+    if (!item || price == null || item.ask_price || (variantId && !variant) || (!variant && item.sold_out)) return [];
     const maxQty = variant ? undefined : item.max_qty ?? undefined;
     return [{
       key: lineKey(productId, variant?.id ?? null), productId, variantId: variant?.id ?? null, name: item.name, label: variant?.label ?? '', price,
-      quantity: Math.min(quantity, maxQty ?? 50), minQty: Math.max(1, item.min_qty ?? 1), maxQty, extra: item.custom?.extra_charge ?? 0, ...(note ? { note } : {}),
+      quantity: Math.min(quantity, maxQty ?? 50), minQty: Math.max(1, item.min_qty ?? 1), maxQty, ...customParts(item.custom), ...(note ? { note } : {}),
     }];
   });
 }

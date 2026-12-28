@@ -1,18 +1,64 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AddressPickerModal } from '../components/AddressPickerModal';
 import { BillRow, Spinner, toast } from '../components/ui';
 import { getAddresses, getCity, getCodAdvanceQuote } from '../lib/repository';
 import type { CustomerAddress } from '../lib/types';
-import { errorMessage, rupees } from '../lib/utils';
+import { errorMessage } from '../lib/utils';
+import { rupees } from './format';
 import { useSession } from '../store/session';
+import { uploadCustomPhoto } from '../lib/stores';
 import { getWebsiteQuote, placeWebsiteOrder, type Fulfilment, type Quote } from './api';
-import { cartSubtotal, linePrice, useSfCart } from './cart';
+import { cartSubtotal, linePrice, useSfCart, type SfCartLine } from './cart';
+import { bookingDays } from './categories';
 import { payWebsiteOrder } from './pay';
 import SfLogin from './SfLogin';
 import { offerText } from './MenuPage';
 import { canDeliver, canPickup, deliveredByText, sellerWord, SfHeader, SfPage, useStorefront } from './StorefrontApp';
 import { trackStep } from './track';
+
+/** Message and photo of an item that is made for the customer (a cake, a mug, a card). */
+function Personal({ line, userId }: { line: SfCartLine; userId: string | null }) {
+  const setNote = useSfCart((s) => s.setNote);
+  const setPhoto = useSfCart((s) => s.setPhoto);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [seen, setSeen] = useState<string | null>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file || !userId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setPhoto(line.key, await uploadCustomPhoto(userId, file));
+      setSeen(URL.createObjectURL(file));
+    } catch (e) {
+      setError(errorMessage(e, 'This photo could not be added. Please try another one.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!line.noteLabel && !line.photo) return null;
+  const must = line.required ? '' : ' (optional)';
+  return (
+    <div className="sf-personal">
+      {line.noteLabel && <input className="sf-input sf-note" maxLength={300} placeholder={`${line.noteLabel}${must}`} aria-label={`${line.noteLabel} for ${line.name}`} value={line.note ?? ''} onChange={(e) => setNote(line.key, e.target.value)} />}
+      {line.photo &&
+        (userId ? (
+          <div className="sf-photo-pick">
+            {seen && line.photoPath && <img src={seen} alt="Your photo" />}
+            <label className="sf-link-btn">
+              {busy ? 'Adding your photo…' : line.photoPath ? 'Change photo' : `Add your photo${must}`}
+              <input type="file" accept="image/*" hidden disabled={busy} onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ''))} />
+            </label>
+            {line.photoPath && !busy && <span className="sf-off">Photo added ✓</span>}
+          </div>
+        ) : (
+          <p className="sf-muted sf-small sf-tight">Sign in below, then add your photo here.</p>
+        ))}
+      {error && <p className="sf-error sf-small">{error}</p>}
+    </div>
+  );
+}
 
 export default function CheckoutPage() {
   const sf = useStorefront();
@@ -26,6 +72,7 @@ export default function CheckoutPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const quoteWait = useRef(0);
   const [payment, setPayment] = useState<'upi' | 'cash'>(sf.rules.upi ? 'upi' : 'cash');
   const [fulfilment, setFulfilment] = useState<Fulfilment>(canDeliver(sf) ? 'delivery' : 'pickup');
   const pickup = fulfilment === 'pickup';
@@ -37,9 +84,26 @@ export default function CheckoutPage() {
   const [error, setError] = useState<string | null>(null);
 
   const items = useMemo(
-    () => lines.map((l) => ({ product_id: l.productId, variant_id: l.variantId, quantity: l.quantity, custom_note: l.note?.trim() || null })),
-    [lines],
+    () =>
+      lines.map((l) => ({
+        product_id: l.productId,
+        variant_id: l.variantId,
+        quantity: l.quantity,
+        custom_note: l.note?.trim() || null,
+        // a photo belongs to the account that uploaded it
+        ...(l.photoPath && userId && l.photoPath.startsWith(`${userId}/`) ? { custom_photo_path: l.photoPath } : {}),
+      })),
+    [lines, userId],
   );
+  // a day and time: needed for made-to-order items, a choice for cakes, flowers and printing
+  const lead = quote?.lead_hours ?? 0;
+  const [later, setLater] = useState(false);
+  const [dayKey, setDayKey] = useState('');
+  const [slot, setSlot] = useState('');
+  const booking = lead > 0 || (later && !!sf.fulfilment?.schedule);
+  const days = useMemo(() => bookingDays(sf.rules.open_time ?? sf.vendor.opening_time, sf.rules.close_time ?? sf.vendor.closing_time, lead), [sf, lead]);
+  const day = days.find((d) => d.key === dayKey) ?? days[0];
+  const time = booking && day?.slots.some((x) => x.iso === slot) ? slot : null;
 
   useEffect(() => {
     if (!sf.preview && items.length > 0) trackStep(sf.id, 'checkout');
@@ -65,11 +129,18 @@ export default function CheckoutPage() {
     if (!isLoggedIn || items.length === 0) return;
     let alive = true;
     setQuoteError(null);
-    getWebsiteQuote(sf.id, pickup ? null : addressId, items, fulfilment, coupon)
-      .then((q) => alive && setQuote(q))
-      .catch((e: Error) => alive && (setQuote(null), setQuoteError(e.message)));
+    // a short wait, so that writing a message does not ask for the total at every letter
+    const wait = setTimeout(
+      () =>
+        getWebsiteQuote(sf.id, pickup ? null : addressId, items, fulfilment, coupon)
+          .then((q) => alive && setQuote(q))
+          .catch((e: Error) => alive && (setQuote(null), setQuoteError(e.message))),
+      quoteWait.current,
+    );
+    quoteWait.current = 400;
     return () => {
       alive = false;
+      clearTimeout(wait);
     };
   }, [isLoggedIn, sf.id, addressId, items, fulfilment, pickup, coupon]);
 
@@ -90,10 +161,11 @@ export default function CheckoutPage() {
 
   async function place() {
     if (!pickup && !addressId) return setError('Please add a delivery address.');
+    if (booking && !time) return setError('Please choose a day and time.');
     setError(null);
     setPlacing('Placing your order…');
     try {
-      const order = await placeWebsiteOrder({ storefrontId: sf.id, addressId: pickup ? null : addressId, paymentMethod: payment, items, notes, fulfilment, coupon: quote?.coupon && !quote.coupon.problem ? coupon : null });
+      const order = await placeWebsiteOrder({ storefrontId: sf.id, addressId: pickup ? null : addressId, paymentMethod: payment, items, notes, fulfilment, coupon: quote?.coupon && !quote.coupon.problem ? coupon : null, scheduledFor: time });
       clearCart();
       // UPI orders, and cash orders that need an advance paid online, are paid now.
       if (order.payment_method === 'upi' && order.payment_status !== 'paid') {
@@ -133,22 +205,25 @@ export default function CheckoutPage() {
         <div className="sf-card">
           <h3>Your order</h3>
           {lines.map((l) => (
-            <div key={l.key} className="sf-line">
-              <span>
-                {l.name}
-                {l.label ? ` (${l.label})` : ''}
-                {l.note?.trim() ? <span className="sf-muted sf-small"> “{l.note.trim()}”</span> : null}
-              </span>
-              <div className="sf-stepper small">
-                <button onClick={() => setQuantity(l.key, l.quantity - 1)} aria-label="Less">
-                  −
-                </button>
-                <span>{l.quantity}</span>
-                <button onClick={() => setQuantity(l.key, l.quantity + 1)} aria-label="More">
-                  +
-                </button>
+            <div key={l.key}>
+              <div className="sf-line">
+                <span>
+                  {l.name}
+                  {l.label ? ` (${l.label})` : ''}
+                  {l.note?.trim() && !l.noteLabel ? <span className="sf-muted sf-small"> “{l.note.trim()}”</span> : null}
+                </span>
+                <div className="sf-stepper small">
+                  <button onClick={() => setQuantity(l.key, l.quantity - 1)} aria-label="Less">
+                    −
+                  </button>
+                  <span>{l.quantity}</span>
+                  <button onClick={() => setQuantity(l.key, l.quantity + 1)} aria-label="More">
+                    +
+                  </button>
+                </div>
+                <span>{rupees(linePrice(l) * l.quantity)}</span>
               </div>
-              <span>{rupees(linePrice(l) * l.quantity)}</span>
+              <Personal line={l} userId={isLoggedIn ? userId : null} />
             </div>
           ))}
           <textarea className="sf-input" rows={2} placeholder={sf.kind === 'shop' ? 'Note for the shop (optional)' : 'Note for the hotel (optional)'} value={notes} maxLength={200} onChange={(e) => setNotes(e.target.value)} />
@@ -202,6 +277,44 @@ export default function CheckoutPage() {
                 + Add a new address
               </button>
             </div>
+            )}
+
+            {(lead > 0 || sf.fulfilment?.schedule) && (
+              <div className="sf-card">
+                <h3>{pickup ? 'When will you collect it?' : 'When do you need it?'}</h3>
+                {lead > 0 ? (
+                  <p className="sf-muted sf-tight">Something in your cart is made to order and needs {lead} hour{lead > 1 ? 's' : ''} notice.</p>
+                ) : (
+                  <div className="sf-seg" role="group" aria-label="When">
+                    <button className={later ? '' : 'on'} aria-pressed={!later} onClick={() => setLater(false)}>
+                      As soon as possible
+                    </button>
+                    <button className={later ? 'on' : ''} aria-pressed={later} onClick={() => setLater(true)}>
+                      Choose a time
+                    </button>
+                  </div>
+                )}
+                {booking && day && (
+                  <>
+                    <div className="sf-days" role="group" aria-label="Day">
+                      {days.map((d) => (
+                        <button key={d.key} className={d.key === day.key ? 'on' : ''} aria-pressed={d.key === day.key} onClick={() => (setDayKey(d.key), setSlot(''))}>
+                          {d.label}
+                        </button>
+                      ))}
+                    </div>
+                    <select className="sf-input" value={time ?? ''} onChange={(e) => (setDayKey(day.key), setSlot(e.target.value), setError(null))} aria-label="Time">
+                      <option value="">Choose a time</option>
+                      {day.slots.map((x) => (
+                        <option key={x.iso} value={x.iso}>
+                          {x.label}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+                {booking && !day && <p className="sf-error">No time is open in the next days. Please call the shop.</p>}
+              </div>
             )}
 
             <div className="sf-card">
@@ -271,7 +384,7 @@ export default function CheckoutPage() {
               {quote?.problem && <p className="sf-error">{quote.problem}</p>}
               {error && <p className="sf-error">{error}</p>}
               {sf.preview && <p className="sf-error">This is a preview. Ordering is off here.</p>}
-              <button className="sf-btn" disabled={sf.preview || !!placing || !quote || !quote.accepting_orders || !!quote.problem || (!pickup && !addressId)} onClick={place}>
+              <button className="sf-btn" disabled={sf.preview || !!placing || !quote || !quote.accepting_orders || !!quote.problem || (!pickup && !addressId) || (booking && !time)} onClick={place}>
                 {placing ??
                   (!quote
                     ? 'Place order'

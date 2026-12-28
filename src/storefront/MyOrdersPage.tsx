@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CenterSpinner, ErrorCard } from '../components/ui';
-import { rupees, shortDateTime } from '../lib/utils';
+import { indiaTime, rupees } from './format';
 import { useSession } from '../store/session';
 import { getMyWebsiteOrders, type WebsiteOrder } from './api';
 import SfLogin from './SfLogin';
@@ -37,7 +37,7 @@ export default function MyOrdersPage() {
               <span>
                 <b>#{o.order_number}</b>
                 <br />
-                <span className="sf-muted sf-small">{shortDateTime(o.created_at)}</span>
+                <span className="sf-muted sf-small">{indiaTime(o.created_at)}</span>
               </span>
               <span>
                 {rupees(o.advance_total ?? o.total_amount, 2)}

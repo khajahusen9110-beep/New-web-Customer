@@ -1,130 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { CenterSpinner, ErrorCard } from '../components/ui';
-import { rupees } from '../lib/utils';
-import { getStorefrontMenu, type MenuCategory, type MenuItem, type SectionType, type WebsiteOffer } from './api';
-import { cartCount, cartSubtotal, lineKey, useSfCart } from './cart';
-import { canDeliver, canPickup, SfHeader, SfPage, useCanOrder, usePreviewToken, useStorefront } from './StorefrontApp';
-import { trackStep } from './track';
+import { rupees } from './format';
+import type { MenuItem, SectionType, WebsiteOffer } from './api';
+import { useSfCart } from './cart';
+import { brandList, HIGHLIGHT_ICONS, orderSteps, percentOff, sortItems, tileIcon, wordsFor, type CategoryWords, type SortBy } from './categories';
+import { Icon } from './icons';
+import { digits, ItemRow, waNumber } from './Items';
+import { useMenu } from './menuStore';
+import { CartBar, canDeliver, canPickup, SfHeader, SfPage, usePreviewToken, useStorefront } from './StorefrontApp';
 
 /** "18:00:00" -> "6:00 PM" */
 function clock(t: string | null): string {
   if (!t) return '';
   const [h, m] = t.split(':').map(Number);
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
-}
-
-/** Digits for tel: / wa.me links (an Indian 10-digit number gets 91 in front for WhatsApp). */
-const digits = (p: string) => p.replace(/\D/g, '');
-const waNumber = (p: string) => (digits(p).length === 10 ? `91${digits(p)}` : digits(p));
-
-function VegMark({ veg }: { veg: boolean | null }) {
-  if (veg === null) return null;
-  return <span className={`sf-veg ${veg ? 'veg' : 'nonveg'}`} aria-label={veg ? 'Veg' : 'Non-veg'} />;
-}
-
-function ItemRow({ item, canOrder, showImage = true, shop = false, tile = false }: { item: MenuItem; canOrder: boolean; showImage?: boolean; shop?: boolean; tile?: boolean }) {
-  const sf = useStorefront();
-  const lines = useSfCart((s) => s.lines);
-  const add = useSfCart((s) => s.add);
-  const setQuantity = useSfCart((s) => s.setQuantity);
-  const setNote = useSfCart((s) => s.setNote);
-  const [variantId, setVariantId] = useState<string | null>(item.variants[0]?.id ?? null);
-  const variant = item.variants.find((v) => v.id === variantId) ?? null;
-  const price = variant ? variant.price : item.price;
-  const key = lineKey(item.id, variant?.id ?? null);
-  const line = lines.find((l) => l.key === key);
-  const qty = line?.quantity ?? 0;
-  const minQty = Math.max(1, item.min_qty ?? 1);
-  if (price == null) return null;
-  // the MRP only means something next to the item's own price (a size has its own price)
-  const mrp = !variant && item.mrp != null && item.mrp > price ? item.mrp : null;
-  const facts = [item.brand, variant ? null : item.unit].filter(Boolean).join(' • ');
-  const maxQty = variant ? null : item.max_qty ?? null;
-  const soldOut = !variant && item.sold_out === true;
-  return (
-    <div className={`sf-item${soldOut ? ' sf-soldout' : ''}${item.image_url && showImage ? ' has-img' : ''}`}>
-      {showImage && (item.image_url || tile) && (
-        <div className="sf-item-media">
-          {item.image_url ? <img src={item.image_url} alt="" loading="lazy" className="sf-item-img" /> : <div className="sf-item-img sf-item-tile" aria-hidden="true">{item.name.trim().charAt(0).toUpperCase()}</div>}
-          {mrp != null && <span className="sf-off-tag">{Math.round(((mrp - price) / mrp) * 100)}% off</span>}
-        </div>
-      )}
-      <div className="sf-item-text">
-        <div className="sf-item-name">
-          {!shop && <VegMark veg={item.is_veg} />} {item.name}
-        </div>
-        {facts && <div className="sf-item-facts">{facts}</div>}
-        <div className="sf-item-price">
-          {rupees(price)}
-          {mrp != null && (
-            <>
-              {' '}
-              <s className="sf-mrp">MRP {rupees(mrp)}</s>
-              {(!showImage || !(item.image_url || tile)) && <span className="sf-off"> {Math.round(((mrp - price) / mrp) * 100)}% off</span>}
-            </>
-          )}
-        </div>
-        {minQty > 1 && <div className="sf-item-facts">Minimum {minQty}</div>}
-        {!soldOut && maxQty != null && maxQty <= 5 && <div className="sf-item-few">Only {maxQty} left</div>}
-        {item.description && <div className="sf-item-desc">{item.description}</div>}
-        {item.variants.length > 1 && (
-          <select className="sf-select" value={variantId ?? ''} onChange={(e) => setVariantId(e.target.value)} aria-label={`${item.name} size`}>
-            {item.variants.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.label} - {rupees(v.price)}
-              </option>
-            ))}
-          </select>
-        )}
-        {item.custom && qty > 0 && (
-          <input
-            className="sf-input sf-note"
-            maxLength={300}
-            placeholder={`${item.custom.note_label}${item.custom.required ? '' : ' (optional)'}${item.custom.extra_charge > 0 ? `, +${rupees(item.custom.extra_charge)}` : ''}`}
-            value={line?.note ?? ''}
-            onChange={(e) => setNote(key, e.target.value)}
-            aria-label={`${item.custom.note_label} for ${item.name}`}
-          />
-        )}
-      </div>
-      <div className="sf-item-action">
-        {soldOut ? (
-          <span className="sf-soldout-tag">Sold out</span>
-        ) : !canOrder ? null : qty === 0 ? (
-          <button
-            className="sf-add"
-            aria-label={`Add ${item.name}`}
-            onClick={() => {
-              add({
-                productId: item.id,
-                variantId: variant?.id ?? null,
-                name: item.name,
-                label: variant?.label ?? '',
-                price,
-                minQty,
-                maxQty: maxQty ?? undefined,
-                extra: item.custom?.extra_charge ?? 0,
-              });
-              trackStep(sf.id, 'cart');
-            }}
-          >
-            ADD
-          </button>
-        ) : (
-          <div className="sf-stepper">
-            <button onClick={() => setQuantity(key, qty - 1)} aria-label="Less">
-              −
-            </button>
-            <span>{qty}</span>
-            <button onClick={() => setQuantity(key, qty + 1)} disabled={maxQty != null && qty >= maxQty} aria-label="More">
-              +
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
 }
 
 /** "10% off up to ₹50" */
@@ -190,41 +80,90 @@ function CategoryChips({ categories }: { categories: { id: string; name: string 
   );
 }
 
+/** The banner's picture when the shop has uploaded none: its own product photos, or a drawing that fits the category. */
+function HeroArt({ photos, words }: { photos: string[]; words: CategoryWords }) {
+  if (photos.length >= 3)
+    return (
+      <div className={`sf-collage sf-collage-${Math.min(photos.length, 4)}`} aria-hidden="true">
+        {photos.slice(0, 4).map((src) => (
+          <img key={src} src={src} alt="" />
+        ))}
+      </div>
+    );
+  return (
+    <div className="sf-art" aria-hidden="true">
+      <span className="sf-art-main">
+        <Icon name={words.icon} strokeWidth={1.1} />
+      </span>
+      {words.art.map((a, i) => (
+        <span key={i} className={`sf-art-${i + 1}`}>
+          <Icon name={a} strokeWidth={1.4} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** How many tiles stand side by side on a phone, so that no tile is left alone in the last row. */
+const tileColumns = (n: number) => (n <= 4 ? n : n <= 6 || n === 9 ? 3 : 4);
+
+const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+
 export default function MenuPage() {
   const sf = useStorefront();
   const design = sf.design;
   const labels = design.labels ?? {};
   const shop = sf.kind === 'shop';
-  const canOrder = useCanOrder();
-  const previewToken = usePreviewToken();
-  const [menu, setMenu] = useState<MenuCategory[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const words = wordsFor(shop ? sf.category_key : null);
+  const { menu: loaded, error, load } = useMenu(sf.id, usePreviewToken());
+  // a shop's products without a category of their own
+  const menu = useMemo(() => (shop ? loaded?.map((c) => (c.category_id ? c : { ...c, category: loaded.length > 1 ? 'More products' : 'All products' })) : loaded) ?? null, [loaded, shop]);
   const [query, setQuery] = useState('');
   const [vegOnly, setVegOnly] = useState(false);
-  const lines = useSfCart((s) => s.lines);
-
-  const load = () => {
-    setError(null);
-    getStorefrontMenu(sf.id, previewToken).then(setMenu).catch((e: Error) => setError(e.message));
-  };
-  useEffect(load, [sf.id, previewToken]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [brand, setBrand] = useState('');
+  const [sort, setSort] = useState<SortBy>('shop');
+  const items = useMemo(() => (menu ?? []).flatMap((c) => c.items), [menu]);
+  const brands = useMemo(() => (shop ? brandList(items) : []), [shop, items]);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!menu) return menu;
-    if (!q && !vegOnly) return menu;
-    return menu
-      .map((c) => ({ ...c, items: c.items.filter((i) => (!q || i.name.toLowerCase().includes(q)) && (!vegOnly || i.is_veg === true)) }))
-      .filter((c) => c.items.length > 0);
-  }, [menu, query, vegOnly]);
+    if (!q && !vegOnly && !brand && sort === 'shop') return menu;
+    const fits = (i: MenuItem) => (!q || `${i.name} ${i.brand ?? ''}`.toLowerCase().includes(q)) && (!vegOnly || i.is_veg === true) && (!brand || i.brand === brand);
+    const left = menu.map((c) => ({ ...c, items: c.items.filter(fits) })).filter((c) => c.items.length > 0);
+    // sorted by price or discount: one list, the shop's own order of categories would hide the cheapest
+    if (sort === 'shop' || left.length === 0) return left;
+    return [{ category_id: 'sorted', category: brand || 'All products', items: sortItems(left.flatMap((c) => c.items), sort) }];
+  }, [menu, query, vegOnly, brand, sort]);
 
   const featured = useMemo(() => {
     if (!menu || design.featured_product_ids.length === 0) return [];
     const all = new Map(menu.flatMap((c) => c.items).map((i) => [i.id, i] as const));
     return design.featured_product_ids.map((id) => all.get(id)).filter((i): i is MenuItem => !!i);
   }, [menu, design.featured_product_ids]);
+  // the shop chose no specials: what it sells below the MRP right now
+  const onOffer = useMemo(() => {
+    if (!shop || featured.length > 0) return [];
+    const list = sortItems(items.filter((i) => percentOff(i) >= 5 && !i.sold_out), 'offer').slice(0, 8);
+    return list.length >= 3 ? list : [];
+  }, [shop, featured, items]);
+  const special = featured.length > 0 ? featured : onOffer;
+  const heroPhotos = useMemo(() => {
+    if (!shop) return [];
+    const one = (menu ?? []).map((c) => c.items.find((i) => i.image_url)?.image_url);
+    return [...new Set([...featured.map((i) => i.image_url), ...one, ...items.map((i) => i.image_url)].filter((x): x is string => !!x))].slice(0, 4);
+  }, [shop, menu, featured, items]);
 
-  const cats = useMemo(() => (shown ?? []).map((c, i) => ({ id: `sf-c-${c.category_id ?? i}`, name: c.category })), [shown]);
+  const cats = useMemo(() => (shown ?? []).map((c) => ({ id: `sf-c-${c.category_id ?? 'none'}`, name: c.category })), [shown]);
+  const tiles = useMemo(() => (menu ?? []).map((c) => ({ id: `sf-c-${c.category_id ?? 'none'}`, name: c.category, photo: c.items.find((i) => i.image_url)?.image_url ?? null })), [menu]);
+  const openTile = (id: string) => {
+    setQuery('');
+    setBrand('');
+    setVegOnly(false);
+    setSort('shop');
+    // after the full list is back on the page
+    setTimeout(() => goTo(id), 60);
+  };
   // a card without a photo gets a letter tile, but only next to cards that have photos
   const anyPhoto = useMemo(() => !!menu?.some((c) => c.items.some((i) => i.image_url)), [menu]);
 
@@ -234,7 +173,8 @@ export default function MenuPage() {
   const delivers = canDeliver(sf);
   const showImages = design.menu_style !== 'compact' && design.layout !== 'minimal';
   const heroImage = design.hero.image_url || sf.vendor.banner_url;
-  const scrollToMenu = () => document.getElementById('sf-menu')?.scrollIntoView({ behavior: 'smooth' });
+  const scrollToMenu = () => goTo('sf-menu');
+  const tileStyle = design.look?.tiles ?? 'photo';
 
   const infoChips = (
     <div className="sf-chips">
@@ -256,12 +196,15 @@ export default function MenuPage() {
         return sf.announcement ? <div key={type} className="sf-announce">{sf.announcement}</div> : null;
       case 'hero': {
         if (design.hero.style === 'none') return null;
-        const title = design.hero.title || sf.vendor.name;
-        const subtitle = design.hero.subtitle || sf.tagline;
-        const button = design.hero.button_text || (shop ? 'Shop now' : 'See the menu');
+        const title = design.hero.title || (shop && words.headline) || sf.vendor.name;
+        const subtitle = design.hero.subtitle || sf.tagline || (shop ? words.line : null);
+        const button = design.hero.button_text || (shop ? words.button : 'See the menu');
+        // on a shop's website the banner is never empty
+        const art = shop && !heroImage && menu ? <HeroArt photos={heroPhotos} words={words} /> : null;
         if (design.hero.style === 'banner')
           return (
-            <section key={type} className="sf-hero-banner" style={heroImage ? { backgroundImage: `url("${heroImage}")` } : undefined}>
+            <section key={type} className={`sf-hero-banner${heroImage ? '' : ' sf-hero-drawn'}`} style={heroImage ? { backgroundImage: `url("${heroImage}")` } : undefined}>
+              {art}
               <div className="sf-hero-shade">
                 <h1>{title}</h1>
                 {subtitle && <p>{subtitle}</p>}
@@ -281,38 +224,126 @@ export default function MenuPage() {
                   {button}
                 </button>
               </div>
-              {heroImage && <img src={heroImage} alt="" />}
+              {heroImage ? <img src={heroImage} alt="" /> : shop ? <div className="sf-hero-side">{art}</div> : null}
             </section>
           );
         return heroImage ? <img key={type} src={heroImage} alt="" className="sf-banner" /> : null;
       }
       case 'featured':
-        return featured.length > 0 ? (
+        return special.length > 0 ? (
           <section key={type} className="sf-featured">
-            <h2>{labels.featured || (shop ? 'Top picks' : 'Our specials')}</h2>
+            <h2>{featured.length === 0 ? 'On offer now' : labels.featured || (shop ? words.featured : 'Our specials')}</h2>
             <div className="sf-featured-row">
-              {featured.map((i) => (
-                <div key={i.id} className="sf-featured-card">
-                  {i.image_url && <img src={i.image_url} alt="" loading="lazy" />}
-                  <div className="sf-featured-name">{i.name}</div>
-                  <div className="sf-item-price">{rupees(i.variants[0]?.price ?? i.price ?? 0)}</div>
-                </div>
+              {special.map((i) => {
+                const inside = (
+                  <>
+                    {i.image_url ? (
+                      <img src={i.image_url} alt="" loading="lazy" />
+                    ) : shop ? (
+                      <div className="sf-item-tile sf-featured-tile" aria-hidden="true">
+                        <Icon name={words.icon} size={34} strokeWidth={1.4} />
+                      </div>
+                    ) : null}
+                    <div className="sf-featured-name">{i.name}</div>
+                    <div className="sf-item-price">
+                      {i.ask_price ? 'Price on request' : rupees(i.variants[0]?.price ?? i.price ?? 0)}
+                      {percentOff(i) > 0 && <span className="sf-off"> {percentOff(i)}% off</span>}
+                    </div>
+                  </>
+                );
+                return shop ? (
+                  <Link key={i.id} to={`/item/${i.id}`} className="sf-featured-card">
+                    {inside}
+                  </Link>
+                ) : (
+                  <div key={i.id} className="sf-featured-card">
+                    {inside}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : null;
+      case 'categories':
+        return tiles.length > 1 ? (
+          <section key={type} className={`sf-tiles sf-tiles-${tileStyle}`}>
+            <h2>{labels.categories || (shop ? words.browse : 'Browse the menu')}</h2>
+            <div className={`sf-tiles-grid${tiles.length % 2 ? ' sf-odd' : ''}`} style={{ '--cols': tileColumns(tiles.length) } as CSSProperties}>
+              {tiles.map((t) => (
+                <button key={t.id} onClick={() => openTile(t.id)}>
+                  {tileStyle === 'photo' && t.photo ? (
+                    <img src={t.photo} alt="" loading="lazy" />
+                  ) : (
+                    <span className="sf-tile-icon">
+                      <Icon name={tileIcon(t.name, shop ? words.icon : 'Utensils')} size={tileStyle === 'chip' ? 18 : 30} strokeWidth={1.6} />
+                    </span>
+                  )}
+                  <span className="sf-tile-name">{t.name}</span>
+                </button>
               ))}
             </div>
           </section>
         ) : null;
+      case 'highlights':
+        return sf.highlights?.length ? (
+          <section key={type} className="sf-why">
+            {labels.highlights && <h2>{labels.highlights}</h2>}
+            <ul className="sf-highlights">
+              {sf.highlights.map((h) => (
+                <li key={h.key}>
+                  <Icon name={HIGHLIGHT_ICONS[h.key] ?? 'BadgeCheck'} size={20} /> {h.text}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null;
+      case 'steps':
+        return (
+          <section key={type} className="sf-steps">
+            <h2>{labels.steps || 'How to order'}</h2>
+            <ol>
+              {orderSteps(words.steps, { delivery: delivers, pickup: canPickup(sf), cash: sf.rules.cash, upi: sf.rules.upi, ask: !!sf.contact.whatsapp }).map((x) => (
+                <li key={x.title}>
+                  <span className="sf-tile-icon">
+                    <Icon name={x.icon} size={24} strokeWidth={1.7} />
+                  </span>
+                  <b>{x.title}</b>
+                  <span>{x.text}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        );
       case 'menu':
         return (
           <section key={type} id="sf-menu" className={`sf-menu sf-menu-${design.menu_style}`}>
             {labels.menu && <h2 className="sf-menu-title">{labels.menu}</h2>}
             {(design.show_search || (design.show_veg_filter && !shop)) && (
               <div className="sf-menu-tools">
-                {design.show_search && <input id="sf-search" type="search" className="sf-search" placeholder={shop ? 'Search products' : 'Search the menu'} value={query} onChange={(e) => setQuery(e.target.value)} />}
+                {design.show_search && <input id="sf-search" type="search" className="sf-search" placeholder={shop ? words.search : 'Search the menu'} value={query} onChange={(e) => setQuery(e.target.value)} />}
                 {design.show_veg_filter && !shop && (
                   <label className="sf-veg-toggle">
                     <input type="checkbox" checked={vegOnly} onChange={(e) => setVegOnly(e.target.checked)} /> Veg only
                   </label>
                 )}
+              </div>
+            )}
+            {shop && items.length >= 6 && (
+              <div className="sf-filters">
+                {brands.length > 0 && (
+                  <select className="sf-select" value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="Brand">
+                    <option value="">All brands</option>
+                    {brands.map((b) => (
+                      <option key={b}>{b}</option>
+                    ))}
+                  </select>
+                )}
+                <select className="sf-select" value={sort} onChange={(e) => setSort(e.target.value as SortBy)} aria-label="Sort by">
+                  <option value="shop">Sort: shop’s order</option>
+                  <option value="low">Price: low to high</option>
+                  <option value="high">Price: high to low</option>
+                  {items.some((i) => percentOff(i) > 0) && <option value="offer">Biggest discount</option>}
+                </select>
               </div>
             )}
             {cats.length > 1 && <CategoryChips categories={cats} />}
@@ -321,14 +352,14 @@ export default function MenuPage() {
             ) : !shown ? (
               <CenterSpinner />
             ) : shown.length === 0 ? (
-              <p className="sf-muted">No items found.</p>
+              <p className="sf-muted">{menu?.length ? 'Nothing found. Try another word.' : shop ? 'The shop is adding its products. Please look in again soon.' : 'No items found.'}</p>
             ) : (
               shown.map((c, n) => (
                 <section key={c.category_id ?? c.category} id={cats[n].id} className="sf-cat">
                   <h2>{c.category}</h2>
                   <div className="sf-cat-items">
                     {c.items.map((i) => (
-                      <ItemRow key={i.id} item={i} canOrder={canOrder} showImage={showImages} shop={shop} tile={anyPhoto && design.menu_style === 'grid'} />
+                      <ItemRow key={i.id} item={i} showImage={showImages} tile={shop ? anyPhoto || design.menu_style === 'grid' : anyPhoto && design.menu_style === 'grid'} />
                     ))}
                   </div>
                 </section>
@@ -428,7 +459,7 @@ export default function MenuPage() {
     <>
       <SfHeader />
       {leading.map(section)}
-      <SfPage wide={design.menu_style === 'grid'}>
+      <SfPage wide={design.menu_style === 'grid' || design.layout === 'catalog'}>
         <section className="sf-hero">
           {(design.hero.style !== 'banner' && design.hero.style !== 'split') || !visible.some((x) => x.type === 'hero') ? (
             <>
@@ -443,14 +474,7 @@ export default function MenuPage() {
         </section>
         {rest.map((x) => (wide.has(x.type) ? <div key={x.type} className="sf-bleed">{section(x.type)}</div> : section(x.type)))}
       </SfPage>
-      {canOrder && cartCount(lines) > 0 && (
-        <Link to="/checkout" className="sf-cartbar">
-          <span>
-            {cartCount(lines)} item{cartCount(lines) > 1 ? 's' : ''} • {rupees(cartSubtotal(lines))}
-          </span>
-          <b>Checkout ›</b>
-        </Link>
-      )}
+      <CartBar />
     </>
   );
 }

@@ -27,11 +27,11 @@ export interface WebsiteOffer {
   ends_at: string | null;
 }
 
-export type SectionType = 'announcement' | 'hero' | 'featured' | 'menu' | 'gallery' | 'about' | 'hours' | 'contact' | 'map';
+export type SectionType = 'announcement' | 'hero' | 'featured' | 'menu' | 'gallery' | 'about' | 'hours' | 'contact' | 'map' | 'categories' | 'highlights' | 'steps';
 
 /** How the website looks: the template's layout plus the hotel's published design (or the draft, in preview). */
 export interface WebsiteDesign {
-  layout: 'classic' | 'modern' | 'minimal' | 'bold';
+  layout: 'classic' | 'modern' | 'minimal' | 'bold' | 'market' | 'boutique' | 'catalog' | 'studio';
   template: string | null;
   colors: { primary?: string; accent?: string; background?: string; text?: string };
   font: 'system' | 'poppins' | 'playfair' | 'lora' | 'montserrat' | 'nunito';
@@ -44,9 +44,9 @@ export interface WebsiteDesign {
   featured_product_ids: string[];
   gallery: string[];
   /** finer choices from fixed lists (see website_clean_design); a missing one looks as before */
-  look?: Partial<Record<'header' | 'cards' | 'headings' | 'bands' | 'spacing' | 'hero_align' | 'hero_tone' | 'photos' | 'motion', string>>;
+  look?: Partial<Record<'header' | 'cards' | 'headings' | 'bands' | 'spacing' | 'hero_align' | 'hero_tone' | 'photos' | 'motion' | 'tiles' | 'photo_shape' | 'photo_fit', string>>;
   /** the vendor's own section headings */
-  labels?: Partial<Record<'featured' | 'menu' | 'gallery' | 'about' | 'hours' | 'contact' | 'map', string>>;
+  labels?: Partial<Record<Exclude<SectionType, 'announcement' | 'hero'>, string>>;
 }
 
 export interface Storefront {
@@ -59,6 +59,10 @@ export interface Storefront {
   kind?: 'hotel' | 'shop';
   /** the shop's Sndmart category, e.g. "Kirana & Grocery" (null for a hotel) */
   category?: string | null;
+  /** its key, e.g. "kirana": decides the words and icons (categories.ts) */
+  category_key?: string | null;
+  /** promises the shop picked for its customers, e.g. "GST bill" */
+  highlights?: { key: string; text: string }[];
   /** who brings the orders: 'vendor' (the hotel or shop itself) or 'sndmart' (a Sndmart rider) */
   delivery_by?: 'vendor' | 'sndmart';
   design: WebsiteDesign;
@@ -73,7 +77,7 @@ export interface Storefront {
   delivery: { mode: 'free' | 'fixed' | 'free_above'; fee: number; free_above: number | null };
   vendor: StorefrontVendor;
   /** home delivery and/or collecting at the shop */
-  fulfilment?: { delivery: boolean; pickup: boolean; pickup_note: string | null };
+  fulfilment?: { delivery: boolean; pickup: boolean; pickup_note: string | null; /** cakes, flowers, printing: the customer can book a day and time */ schedule?: boolean | null };
   /** the vendor's coupons that are open now */
   offers?: WebsiteOffer[];
   about: string | null;
@@ -105,8 +109,18 @@ export interface MenuItem {
   sold_out?: boolean;
   /** the most one order can take (shops: what is in stock) */
   max_qty?: number | null;
-  /** cakes, gifts: the customer can write a message (name on the cake) */
-  custom?: { note_label: string; required: boolean; extra_charge: number } | null;
+  /** cakes, gifts, printing: the customer can write a message (name on the cake) and / or send a photo */
+  custom?: { note_label: string; required: boolean; extra_charge: number; note?: boolean; photo?: boolean } | null;
+  /** made to order: how many hours before the shop must know */
+  lead_hours?: number;
+  /** the shop names the price itself: ask on WhatsApp or by phone, not orderable here */
+  ask_price?: boolean;
+  /** the shop marked it as featured */
+  offer?: boolean;
+  /** more photos of the item */
+  photos?: string[] | null;
+  /** details such as size, material, warranty */
+  specs?: { k: string; v: string }[] | null;
 }
 export interface MenuCategory { category_id: string | null; category: string; items: MenuItem[] }
 
@@ -120,6 +134,8 @@ export interface Quote {
   coupon?: { code: string; discount: number; problem: string | null } | null;
   total: number;
   distance_km: number;
+  /** the longest notice an item in the cart needs, in hours */
+  lead_hours?: number;
   accepting_orders: boolean;
   closed_reason: string | null;
   /** The hotel's own limit this cart does not meet yet (minimum order, km limit), or null. */
@@ -146,9 +162,11 @@ export interface WebsiteOrder {
   delivery_by?: 'sndmart' | 'vendor' | null;
   fulfilment?: Fulfilment;
   discount_amount?: number | null;
+  /** the day and time the customer booked */
+  scheduled_for?: string | null;
 }
 
-export interface CartLineInput { product_id: string; variant_id: string | null; quantity: number; custom_note?: string | null }
+export interface CartLineInput { product_id: string; variant_id: string | null; quantity: number; custom_note?: string | null; custom_photo_path?: string | null }
 
 /** Finds the website for this host (or preview slug); null when there is none or it is switched off. */
 export async function getStorefront(hostOrSlug: string): Promise<Storefront | null> {
@@ -189,6 +207,8 @@ export async function placeWebsiteOrder(p: {
   notes?: string | null;
   fulfilment?: Fulfilment;
   coupon?: string | null;
+  /** ISO time; null = as soon as possible */
+  scheduledFor?: string | null;
 }): Promise<WebsiteOrder> {
   const { data, error } = await supabase.rpc('checkout_website_order', {
     p_storefront_id: p.storefrontId,
@@ -197,6 +217,7 @@ export async function placeWebsiteOrder(p: {
     p_items: p.items,
     p_notes: p.notes?.trim() || null,
     ...extras(p.fulfilment, p.coupon),
+    ...(p.scheduledFor ? { p_scheduled_for: p.scheduledFor } : {}),
   });
   if (error) throw new Error(errorMessage(error, 'Could not place the order.'));
   const row = (Array.isArray(data) ? data[0] : data) as WebsiteOrder | null;
@@ -204,7 +225,7 @@ export async function placeWebsiteOrder(p: {
   return row;
 }
 
-const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at,delivery_by,fulfilment,discount_amount';
+const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at,delivery_by,fulfilment,discount_amount,scheduled_for';
 
 export async function getWebsiteOrder(orderId: string): Promise<(WebsiteOrder & { order_items: QuoteLine[] }) | null> {
   const { data, error } = await supabase

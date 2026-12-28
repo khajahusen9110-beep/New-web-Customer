@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CenterSpinner, ErrorCard, toast } from '../components/ui';
-import { errorMessage, rupees, shortDateTime } from '../lib/utils';
+import { errorMessage } from '../lib/utils';
+import { indiaTime, rupees } from './format';
 import { useSession } from '../store/session';
 import { getOwnDeliveryOtp } from '../lib/repository';
 import { getWebsiteOrder, type QuoteLine, type WebsiteOrder } from './api';
 import { payWebsiteOrder } from './pay';
+import { bookedLabel } from './categories';
 import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
 
 /** What each order status means to the customer. who = "hotel" or "shop"; own = the seller delivers it itself. */
@@ -84,6 +86,11 @@ export default function OrderPage() {
           <div className="sf-card">
             <h3>Order #{order.order_number}</h3>
             <p className="sf-status">{stepText(order.status, who, order.delivery_by === 'vendor', pickup)}</p>
+            {order.scheduled_for && !['delivered', 'cancelled', 'rejected'].includes(order.status) && (
+              <p className="sf-tight">
+                {pickup ? 'Ready for you' : 'Booked for'} <b>{bookedLabel(order.scheduled_for)}</b>
+              </p>
+            )}
             {otp && (
               <div className="sf-otp" role="status">
                 <span className="sf-small sf-muted">{pickup ? 'Pickup OTP' : 'Delivery OTP'}</span>
@@ -130,7 +137,7 @@ export default function OrderPage() {
               <b>{rupees(order.advance_total ?? order.total_amount, 2)}</b>
             </div>
             <p className="sf-muted sf-small">
-              {shortDateTime(order.created_at)} • {order.payment_method === 'cash' ? (pickup ? `Cash at the ${who}` : 'Cash on delivery') : 'UPI'}
+              {indiaTime(order.created_at)} • {order.payment_method === 'cash' ? (pickup ? `Cash at the ${who}` : 'Cash on delivery') : 'UPI'}
             </p>
           </div>
         )}

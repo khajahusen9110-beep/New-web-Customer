@@ -4,8 +4,9 @@ import { Home, ReceiptText, Search, ShoppingBag } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useSession } from '../store/session';
 import { CenterSpinner, ToastHost } from '../components/ui';
+import { rupees } from './format';
 import { getStorefront, getStorefrontMenu, getStorefrontPreview, type Storefront, type WebsiteDesign } from './api';
-import { cartCount, useSfCart } from './cart';
+import { cartCount, cartSubtotal, useSfCart } from './cart';
 import { currentPreviewToken, isOwnDomain, slugFromKey } from './detect';
 import { handoffUrl, linesFromMenu, needsHomeAddress, readHandoff } from './handoff';
 import MenuPage from './MenuPage';
@@ -17,6 +18,7 @@ const CheckoutPage = lazy(() => import('./CheckoutPage'));
 const OrderPage = lazy(() => import('./OrderPage'));
 const MyOrdersPage = lazy(() => import('./MyOrdersPage'));
 const PosterPage = lazy(() => import('./PosterPage'));
+const ProductPage = lazy(() => import('./ProductPage'));
 
 export const SNDMART_APP_URL = 'https://play.google.com/store/apps/details?id=in.sndmart.app';
 
@@ -177,6 +179,22 @@ export function SfPage({ children, wide = false }: { children: ReactNode; wide?:
   return <div className={`sf-page${wide ? ' sf-wide' : ''}`}>{children}</div>;
 }
 
+/** "2 items • ₹340  Checkout": above the tabs while there is something in the cart. */
+export function CartBar() {
+  const lines = useSfCart((s) => s.lines);
+  const canOrder = useCanOrder();
+  const n = cartCount(lines);
+  if (!canOrder || n === 0) return null;
+  return (
+    <Link to="/checkout" className="sf-cartbar">
+      <span>
+        {n} item{n > 1 ? 's' : ''} • {rupees(cartSubtotal(lines))}
+      </span>
+      <b>Checkout ›</b>
+    </Link>
+  );
+}
+
 /** Phones: the four places a customer goes to, always under the thumb. Hidden on the checkout and on wide screens. */
 function BottomBar() {
   const { pathname } = useLocation();
@@ -184,7 +202,7 @@ function BottomBar() {
   const sf = useStorefront();
   const count = useSfCart((s) => cartCount(s.lines));
   if (pathname.startsWith('/checkout') || pathname.startsWith('/poster')) return null;
-  const home = !pathname.startsWith('/order');
+  const home = !pathname.startsWith('/order') && !pathname.startsWith('/item/');
   const go = (id: string | null) => {
     const show = () => {
       if (!id) return window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -212,7 +230,7 @@ function BottomBar() {
         </span>
         <span>Cart</span>
       </button>
-      <button className={home ? '' : 'on'} onClick={() => navigate('/orders')}>
+      <button className={pathname.startsWith('/order') ? 'on' : ''} onClick={() => navigate('/orders')}>
         <ReceiptText size={21} />
         <span>Orders</span>
       </button>
@@ -319,6 +337,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
               <Route path="/order/:id" element={<OrderPage />} />
               <Route path="/orders" element={<MyOrdersPage />} />
               <Route path="/poster" element={<PosterPage />} />
+              <Route path="/item/:id" element={<ProductPage />} />
               <Route path="*" element={<MenuPage />} />
             </Routes>
           </Suspense>

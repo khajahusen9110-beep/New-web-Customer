@@ -15,8 +15,16 @@ export interface SfCartLine {
   maxQty?: number;
   /** cakes, gifts: the customer's message (name on the cake) */
   note?: string;
-  /** what the shop adds when there is a message */
+  /** what the shop adds when there is a message or a photo */
   extra?: number;
+  /** "Name on cake"; set when the item takes a message */
+  noteLabel?: string;
+  /** the item takes a photo (added at the checkout, after signing in) */
+  photo?: boolean;
+  /** a message or photo must be given */
+  required?: boolean;
+  /** the customer's uploaded photo: "<user id>/<file>.jpg" */
+  photoPath?: string;
 }
 
 interface SfCartState {
@@ -29,6 +37,7 @@ interface SfCartState {
   add: (line: Omit<SfCartLine, 'key' | 'quantity'>) => void;
   setQuantity: (key: string, quantity: number) => void;
   setNote: (key: string, note: string) => void;
+  setPhoto: (key: string, path: string | undefined) => void;
   /** puts a whole cart in place (it came from the vendor's own domain) */
   replace: (lines: SfCartLine[], coupon: string) => void;
   setCoupon: (code: string) => void;
@@ -39,8 +48,8 @@ export const lineKey = (productId: string, variantId: string | null) => (variant
 const MAX_QTY = 50;
 const maxOf = (l: { maxQty?: number }) => Math.min(l.maxQty ?? MAX_QTY, MAX_QTY);
 
-/** One item's price in the cart: the website price, plus the shop's charge when a message is written. */
-export const linePrice = (l: SfCartLine) => l.price + (l.note?.trim() ? l.extra ?? 0 : 0);
+/** One item's price in the cart: the website price, plus the shop's charge when a message or photo is added. */
+export const linePrice = (l: SfCartLine) => l.price + (l.note?.trim() || l.photoPath ? l.extra ?? 0 : 0);
 
 export const useSfCart = create<SfCartState>()(
   persist(
@@ -69,6 +78,7 @@ export const useSfCart = create<SfCartState>()(
             .map((l) => (l.key === key ? { ...l, quantity: Math.min(quantity, maxOf(l)) } : l)),
         }),
       setNote: (key, note) => set({ lines: get().lines.map((l) => (l.key === key ? { ...l, note: note.slice(0, 300) } : l)) }),
+      setPhoto: (key, path) => set({ lines: get().lines.map((l) => (l.key === key ? { ...l, photoPath: path } : l)) }),
       replace: (lines, coupon) => set({ lines, coupon }),
       setCoupon: (code) => set({ coupon: code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15) }),
       clear: () => set({ lines: [], coupon: '' }),
@@ -76,6 +86,10 @@ export const useSfCart = create<SfCartState>()(
     { name: 'sndmart-storefront-cart' },
   ),
 );
+
+/** What the cart keeps about an item that is made for the customer. */
+export const customParts = (c: { note_label: string; required: boolean; extra_charge: number; note?: boolean; photo?: boolean } | null | undefined) =>
+  c ? { extra: c.extra_charge, noteLabel: c.note === false ? undefined : c.note_label, photo: c.photo === true, required: c.required } : { extra: 0 };
 
 export const cartCount = (lines: SfCartLine[]) => lines.reduce((n, l) => n + l.quantity, 0);
 export const cartSubtotal = (lines: SfCartLine[]) => lines.reduce((n, l) => n + linePrice(l) * l.quantity, 0);
