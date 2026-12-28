@@ -132,6 +132,13 @@ export interface Quote {
   discount?: number;
   /** the coupon that was typed: problem = why it does not work */
   coupon?: { code: string; discount: number; problem: string | null } | null;
+  /** flash sale and buy-X-get-Y, already inside discount */
+  offer_discount?: number;
+  offers?: { product_id: string; kind: 'flash' | 'bundle'; title: string; amount: number }[];
+  /** the customer's points on this website (null fields when the shop has no points) */
+  points?: { enabled: boolean; balance: number; used: number; value: number; point_value: number; min: number; max_percent: number; will_earn: number } | null;
+  /** a friend's referral code that was typed */
+  referral?: { code: string; discount: number; problem: string | null } | null;
   total: number;
   distance_km: number;
   /** the longest notice an item in the cart needs, in hours */
@@ -189,10 +196,17 @@ export async function getStorefrontMenu(storefrontId: string, previewToken?: str
 }
 
 /** Only what differs from a plain home delivery is sent. */
-const extras = (fulfilment?: Fulfilment, coupon?: string | null) => ({ ...(fulfilment === 'pickup' ? { p_fulfilment: 'pickup' } : {}), ...(coupon ? { p_coupon: coupon } : {}) });
+const extras = (fulfilment?: Fulfilment, coupon?: string | null, money?: Money) => ({
+  ...(fulfilment === 'pickup' ? { p_fulfilment: 'pickup' } : {}),
+  ...(coupon ? { p_coupon: coupon } : {}),
+  ...(money?.usePoints ? { p_use_points: true } : {}),
+  ...(money?.referral ? { p_referral: money.referral } : {}),
+});
+/** points and a friend's code (both are left out when not used, so an older server still answers) */
+export interface Money { usePoints?: boolean; referral?: string | null }
 
-export async function getWebsiteQuote(storefrontId: string, addressId: string | null, items: CartLineInput[], fulfilment?: Fulfilment, coupon?: string | null): Promise<Quote> {
-  const { data, error } = await supabase.rpc('get_website_quote', { p_storefront_id: storefrontId, p_address_id: addressId, p_items: items, ...extras(fulfilment, coupon) });
+export async function getWebsiteQuote(storefrontId: string, addressId: string | null, items: CartLineInput[], fulfilment?: Fulfilment, coupon?: string | null, money?: Money): Promise<Quote> {
+  const { data, error } = await supabase.rpc('get_website_quote', { p_storefront_id: storefrontId, p_address_id: addressId, p_items: items, ...extras(fulfilment, coupon, money) });
   if (error) throw new Error(errorMessage(error, 'Could not work out the total.'));
   return data as Quote;
 }
@@ -209,6 +223,8 @@ export async function placeWebsiteOrder(p: {
   coupon?: string | null;
   /** ISO time; null = as soon as possible */
   scheduledFor?: string | null;
+  usePoints?: boolean;
+  referral?: string | null;
 }): Promise<WebsiteOrder> {
   const { data, error } = await supabase.rpc('checkout_website_order', {
     p_storefront_id: p.storefrontId,
@@ -216,7 +232,7 @@ export async function placeWebsiteOrder(p: {
     p_payment_method: p.paymentMethod,
     p_items: p.items,
     p_notes: p.notes?.trim() || null,
-    ...extras(p.fulfilment, p.coupon),
+    ...extras(p.fulfilment, p.coupon, { usePoints: p.usePoints, referral: p.referral }),
     ...(p.scheduledFor ? { p_scheduled_for: p.scheduledFor } : {}),
   });
   if (error) throw new Error(errorMessage(error, 'Could not place the order.'));
@@ -230,7 +246,7 @@ const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_st
 export async function getWebsiteOrder(orderId: string): Promise<(WebsiteOrder & { order_items: QuoteLine[] }) | null> {
   const { data, error } = await supabase
     .from('orders')
-    .select(`${ORDER_COLS},order_items(product_name,variant_label,quantity,unit_price)`)
+    .select(`${ORDER_COLS},order_items(product_id,variant_id,product_name,variant_label,quantity,unit_price)`)
     .eq('id', orderId)
     .maybeSingle();
   if (error) throw new Error(errorMessage(error, 'Could not load the order.'));

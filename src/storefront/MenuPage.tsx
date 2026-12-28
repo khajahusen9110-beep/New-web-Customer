@@ -8,6 +8,8 @@ import { brandList, HIGHLIGHT_ICONS, orderSteps, percentOff, sortItems, tileIcon
 import { Icon } from './icons';
 import { digits, ItemRow, waNumber } from './Items';
 import { useMenu } from './menuStore';
+import { FlashBanner, ReviewsBlock, RewardsNote } from './OffersUi';
+import { pickItems, readRecent } from './marketing';
 import { CartBar, canDeliver, canPickup, SfHeader, SfPage, usePreviewToken, useStorefront } from './StorefrontApp';
 
 /** "18:00:00" -> "6:00 PM" */
@@ -148,6 +150,8 @@ export default function MenuPage() {
     return list.length >= 3 ? list : [];
   }, [shop, featured, items]);
   const special = featured.length > 0 ? featured : onOffer;
+  // what this phone looked at last (shops: their product pages)
+  const recent = useMemo(() => (menu ? pickItems(items, readRecent(sf.id)).slice(0, 4) : []), [menu, items, sf.id]);
   const heroPhotos = useMemo(() => {
     if (!shop) return [];
     const one = (menu ?? []).map((c) => c.items.find((i) => i.image_url)?.image_url);
@@ -470,9 +474,20 @@ export default function MenuPage() {
           {sf.vendor.address && <p className="sf-muted">{sf.vendor.address}</p>}
           {infoChips}
           <Offers offers={sf.offers ?? []} />
+          <FlashBanner />
+          <RewardsNote />
           {!sf.accepting_orders && <div className="sf-closed">{sf.closed_reason ?? 'Not taking orders right now.'}</div>}
         </section>
         {rest.map((x) => (wide.has(x.type) ? <div key={x.type} className="sf-bleed">{section(x.type)}</div> : section(x.type)))}
+        {recent.length > 0 && !query && (
+          <section className="sf-section">
+            <h2>Recently viewed</h2>
+            {recent.map((i) => (
+              <ItemRow key={i.id} item={i} showImage={showImages} />
+            ))}
+          </section>
+        )}
+        <ReviewsBlock />
       </SfPage>
       <CartBar />
     </>

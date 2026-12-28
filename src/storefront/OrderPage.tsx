@@ -9,6 +9,8 @@ import { getWebsiteOrder, type QuoteLine, type WebsiteOrder } from './api';
 import { payWebsiteOrder } from './pay';
 import { bookedLabel } from './categories';
 import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
+import { ReviewForm } from './OffersUi';
+import { useExtras } from './marketing';
 
 /** What each order status means to the customer. who = "hotel" or "shop"; own = the seller delivers it itself. */
 function stepText(status: string, who: string, own: boolean, pickup: boolean): string {
@@ -23,6 +25,27 @@ function stepText(status: string, who: string, own: boolean, pickup: boolean): s
     case 'rejected': return `The ${who} could not take this order`;
     default: return status;
   }
+}
+
+/** Stars for each item of a delivered order (once each; they can be changed from the account page). */
+function RateOrder({ order }: { order: WebsiteOrder & { order_items: QuoteLine[] } }) {
+  const sf = useStorefront();
+  const account = useExtras((s) => s.account);
+  const loadAccount = useExtras((s) => s.loadAccount);
+  useEffect(() => {
+    if (!account) loadAccount(sf.id);
+  }, [account, loadAccount, sf.id]);
+  const done = account?.to_review.find((x) => x.order_id === order.id)?.reviewed ?? [];
+  const items = [...new Map(order.order_items.filter((l) => l.product_id).map((l) => [l.product_id, l.product_name] as const)).entries()];
+  return (
+    <div className="sf-rate">
+      <h3>How was it?</h3>
+      {items.map(([pid, name]) => (
+        <ReviewForm key={pid} orderId={order.id} productId={pid} name={name} done={done.includes(pid)} />
+      ))}
+      <ReviewForm orderId={order.id} productId={null} name={sf.vendor.name} done={done.includes('shop')} />
+    </div>
+  );
 }
 
 export default function OrderPage() {
@@ -124,7 +147,7 @@ export default function OrderPage() {
             ))}
             {!!order.discount_amount && (
               <div className="sf-line">
-                <span>Coupon</span>
+                <span>Discount</span>
                 <span>− {rupees(order.discount_amount, 2)}</span>
               </div>
             )}
@@ -136,6 +159,7 @@ export default function OrderPage() {
               <b>Total</b>
               <b>{rupees(order.advance_total ?? order.total_amount, 2)}</b>
             </div>
+            {order.status === 'delivered' && Date.now() - Date.parse(order.created_at) < 30 * 86_400_000 && <RateOrder order={order} />}
             <p className="sf-muted sf-small">
               {indiaTime(order.created_at)} • {order.payment_method === 'cash' ? (pickup ? `Cash at the ${who}` : 'Cash on delivery') : 'UPI'}
             </p>

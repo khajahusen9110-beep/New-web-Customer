@@ -3,7 +3,12 @@ import { Link } from 'react-router-dom';
 import { CenterSpinner, ErrorCard } from '../components/ui';
 import { indiaTime, rupees } from './format';
 import { useSession } from '../store/session';
-import { getMyWebsiteOrders, type WebsiteOrder } from './api';
+import { getMyWebsiteOrders, getStorefrontMenu, getWebsiteOrder, type WebsiteOrder } from './api';
+import { useNavigate } from 'react-router-dom';
+import { toast } from '../components/ui';
+import { useSfCart } from './cart';
+import { linesFromMenu } from './handoff';
+import { PointsLink } from './OffersUi';
 import SfLogin from './SfLogin';
 import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
 
@@ -13,6 +18,25 @@ export default function MyOrdersPage() {
   const userId = useSession((s) => s.userId);
   const [orders, setOrders] = useState<WebsiteOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const [again, setAgain] = useState<string | null>(null);
+  // the same items again, at today's prices; what is gone is left out
+  const orderAgain = async (o: WebsiteOrder) => {
+    setAgain(o.id);
+    try {
+      const [full, menu] = await Promise.all([getWebsiteOrder(o.id), getStorefrontMenu(sf.id)]);
+      const lines = linesFromMenu(menu, { l: (full?.order_items ?? []).filter((l) => l.product_id).map((l) => [l.product_id, l.variant_id ?? null, Math.min(Math.max(Math.round(l.quantity), 1), 50)]) });
+      if (lines.length === 0) return toast('These items are not on the website any more.');
+      useSfCart.getState().useStorefront(sf.id);
+      useSfCart.getState().replace(lines, '');
+      if (lines.length < (full?.order_items.length ?? 0)) toast('Some items are not available any more.');
+      navigate('/checkout');
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setAgain(null);
+    }
+  };
 
   useEffect(() => {
     if (!isLoggedIn || !userId) return;
@@ -32,8 +56,11 @@ export default function MyOrdersPage() {
         ) : orders.length === 0 ? (
           <p className="sf-muted">No orders from this website yet.</p>
         ) : (
-          orders.map((o) => (
-            <Link key={o.id} to={`/order/${o.id}`} className="sf-card sf-order-row">
+          <>
+          <PointsLink />
+          {orders.map((o) => (
+            <div key={o.id}>
+            <Link to={`/order/${o.id}`} className="sf-card sf-order-row">
               <span>
                 <b>#{o.order_number}</b>
                 <br />
@@ -45,7 +72,14 @@ export default function MyOrdersPage() {
                 <span className="sf-muted sf-small">{o.fulfilment === 'pickup' && o.status === 'delivered' ? 'collected' : o.status.replace(/_/g, ' ')}</span>
               </span>
             </Link>
-          ))
+            {['delivered', 'cancelled', 'rejected'].includes(o.status) && sf.accepting_orders && (
+              <button className="sf-link-btn sf-again" disabled={again !== null} onClick={() => orderAgain(o)}>
+                {again === o.id ? 'Adding…' : 'Order again'}
+              </button>
+            )}
+            </div>
+          ))}
+          </>
         )}
       </SfPage>
     </>

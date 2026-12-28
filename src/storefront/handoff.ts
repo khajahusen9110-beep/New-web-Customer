@@ -13,7 +13,7 @@ const ID = /^[0-9a-f-]{36}$/i;
 const PREFIX = '#cart=';
 
 /** Pages that must open on the Sndmart address. */
-export const needsHomeAddress = (pathname: string) => /^\/(checkout|orders|order\/)/.test(pathname);
+export const needsHomeAddress = (pathname: string) => /^\/(checkout|orders|order\/|account)/.test(pathname);
 
 export function handoffUrl(homeUrl: string, path: string, lines: SfCartLine[], coupon: string): string {
   const base = homeUrl.replace(/\/$/, '') + path;

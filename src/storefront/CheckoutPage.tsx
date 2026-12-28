@@ -16,6 +16,7 @@ import SfLogin from './SfLogin';
 import { offerText } from './MenuPage';
 import { canDeliver, canPickup, deliveredByText, sellerWord, SfHeader, SfPage, useStorefront } from './StorefrontApp';
 import { trackStep } from './track';
+import { useExtras } from './marketing';
 
 /** Message and photo of an item that is made for the customer (a cake, a mug, a card). */
 function Personal({ line, userId }: { line: SfCartLine; userId: string | null }) {
@@ -79,6 +80,11 @@ export default function CheckoutPage() {
   const coupon = useSfCart((s) => s.coupon);
   const setCoupon = useSfCart((s) => s.setCoupon);
   const [typed, setTyped] = useState(coupon);
+  // points and a friend's code: only when the shop runs them
+  const ex = useExtras((s) => s.extras);
+  const [usePoints, setUsePoints] = useState(false);
+  const [refTyped, setRefTyped] = useState('');
+  const [referral, setReferral] = useState('');
   const [notes, setNotes] = useState('');
   const [placing, setPlacing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,7 +138,7 @@ export default function CheckoutPage() {
     // a short wait, so that writing a message does not ask for the total at every letter
     const wait = setTimeout(
       () =>
-        getWebsiteQuote(sf.id, pickup ? null : addressId, items, fulfilment, coupon)
+        getWebsiteQuote(sf.id, pickup ? null : addressId, items, fulfilment, referral ? null : coupon, { usePoints, referral })
           .then((q) => alive && setQuote(q))
           .catch((e: Error) => alive && (setQuote(null), setQuoteError(e.message))),
       quoteWait.current,
@@ -142,7 +148,7 @@ export default function CheckoutPage() {
       alive = false;
       clearTimeout(wait);
     };
-  }, [isLoggedIn, sf.id, addressId, items, fulfilment, pickup, coupon]);
+  }, [isLoggedIn, sf.id, addressId, items, fulfilment, pickup, coupon, usePoints, referral]);
 
   // Cash on Delivery can need an advance paid online (same city rule as the Sndmart app): show it before the order is placed.
   const [codAdvance, setCodAdvance] = useState({ advance: 0, rest: 0 });
@@ -165,7 +171,12 @@ export default function CheckoutPage() {
     setError(null);
     setPlacing('Placing your order…');
     try {
-      const order = await placeWebsiteOrder({ storefrontId: sf.id, addressId: pickup ? null : addressId, paymentMethod: payment, items, notes, fulfilment, coupon: quote?.coupon && !quote.coupon.problem ? coupon : null, scheduledFor: time });
+      const okReferral = !!referral && !!quote?.referral && !quote.referral.problem;
+      const order = await placeWebsiteOrder({
+        storefrontId: sf.id, addressId: pickup ? null : addressId, paymentMethod: payment, items, notes, fulfilment,
+        coupon: !okReferral && quote?.coupon && !quote.coupon.problem ? coupon : null, scheduledFor: time,
+        usePoints: usePoints && (quote?.points?.used ?? 0) > 0, referral: okReferral ? referral : null,
+      });
       clearCart();
       // UPI orders, and cash orders that need an advance paid online, are paid now.
       if (order.payment_method === 'upi' && order.payment_status !== 'paid') {
@@ -336,6 +347,58 @@ export default function CheckoutPage() {
               )}
             </div>
 
+            {quote?.points?.enabled && (
+              <div className="sf-card">
+                <h3>Your points: {quote.points.balance}</h3>
+                {quote.points.balance >= quote.points.min ? (
+                  <label className="sf-radio">
+                    <input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />
+                    <span>
+                      {usePoints && quote.points.used > 0
+                        ? `Using ${quote.points.used} points: ${rupees(quote.points.value, 2)} off`
+                        : `Use points (up to ${quote.points.max_percent}% of this order)`}
+                    </span>
+                  </label>
+                ) : (
+                  <p className="sf-muted sf-small sf-tight">You can spend points from {quote.points.min} points.</p>
+                )}
+                {quote.points.will_earn > 0 && <p className="sf-muted sf-small sf-tight">You earn {quote.points.will_earn} points when this order is delivered.</p>}
+              </div>
+            )}
+
+            {ex.referral && !coupon && (
+              <div className="sf-card">
+                <h3>Friend's code</h3>
+                {referral && quote?.referral && !quote.referral.problem ? (
+                  <div className="sf-line sf-coupon-on">
+                    <span>
+                      <b>{quote.referral.code}</b>: {rupees(quote.referral.discount, 2)} off your first order
+                    </span>
+                    <button className="sf-link-btn" onClick={() => (setReferral(''), setRefTyped(''))}>
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <form
+                      className="sf-coupon"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setReferral(refTyped.trim());
+                      }}
+                    >
+                      <input className="sf-input" placeholder={`Code for ${rupees(ex.referral.discount)} off`} value={refTyped} maxLength={12} autoCapitalize="characters" onChange={(e) => setRefTyped(e.target.value.toUpperCase())} aria-label="Friend's code" />
+                      <button className="sf-add" type="submit" disabled={!refTyped.trim()}>
+                        Apply
+                      </button>
+                    </form>
+                    {referral && quote?.referral?.problem && <p className="sf-error sf-small">{quote.referral.problem}</p>}
+                  </>
+                )}
+              </div>
+            )}
+
+            {!(referral && quote?.referral && !quote.referral.problem) && (
             <div className="sf-card">
               <h3>Coupon</h3>
               {quote?.coupon && !quote.coupon.problem && coupon ? (
@@ -370,10 +433,15 @@ export default function CheckoutPage() {
                 </>
               )}
             </div>
+            )}
 
             <div className="sf-card">
               <BillRow label="Items" value={rupees(subtotal, 2)} />
-              {!!quote?.discount && <BillRow label={`Coupon ${quote.coupon?.code ?? ''}`} value={`− ${rupees(quote.discount, 2)}`} accent />}
+              {!!quote?.offer_discount && <BillRow label="Offers" value={`− ${rupees(quote.offer_discount, 2)}`} accent />}
+              {!!quote?.coupon?.discount && !quote.coupon.problem && <BillRow label={`Coupon ${quote.coupon.code}`} value={`− ${rupees(quote.coupon.discount, 2)}`} accent />}
+              {!!quote?.referral?.discount && <BillRow label={`Friend's code ${quote.referral.code}`} value={`− ${rupees(quote.referral.discount, 2)}`} accent />}
+              {!!quote?.points?.value && <BillRow label={`${quote.points.used} points`} value={`− ${rupees(quote.points.value, 2)}`} accent />}
+              {!!quote?.discount && quote.offer_discount == null && <BillRow label={`Coupon ${quote.coupon?.code ?? ''}`} value={`− ${rupees(quote.discount, 2)}`} accent />}
               <BillRow label={pickup ? 'Pickup' : 'Delivery'} value={quote ? (quote.delivery_fee > 0 ? rupees(quote.delivery_fee, 2) : 'Free') : '…'} />
               <BillRow label="To pay" value={quote ? rupees(quote.total, 2) : '…'} bold />
               {quote && quote.lines.some((ql) => (() => { const l = lines.find((x) => x.productId === ql.product_id && (x.variantId ?? null) === (ql.variant_id ?? null)); return !l || linePrice(l) !== ql.unit_price; })()) && (

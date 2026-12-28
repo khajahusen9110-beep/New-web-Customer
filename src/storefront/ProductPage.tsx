@@ -7,6 +7,8 @@ import { HIGHLIGHT_ICONS, percentOff, wordsFor } from './categories';
 import { Icon } from './icons';
 import { askLink, BuyButton, ItemRow, noticeText, NoteInput, useItem } from './Items';
 import { useMenu } from './menuStore';
+import { ItemBadges, ReviewList, SalePrice, WishHeart } from './OffersUi';
+import { getProductReviews, rememberViewed, type PublicReview } from './marketing';
 import { CartBar, SfHeader, SfPage, usePreviewToken, useStorefront } from './StorefrontApp';
 
 /** Photos to swipe through; the small ones below jump to a photo. */
@@ -49,6 +51,16 @@ function Product({ item, more }: { item: MenuItem; more: MenuItem[] }) {
   const s = useItem(item);
   const off = s.mrp != null ? percentOff(item) : 0;
   const ask = askLink(sf, item, false);
+  const [reviews, setReviews] = useState<PublicReview[]>([]);
+  useEffect(() => {
+    if (sf.preview) return;
+    rememberViewed(sf.id, item.id);
+    let alive = true;
+    getProductReviews(sf.id, item.id).then((r) => alive && setReviews(r));
+    return () => {
+      alive = false;
+    };
+  }, [sf.id, sf.preview, item.id]);
   const share = async () => {
     const url = `${sf.url.replace(/\/$/, '')}/item/${item.id}`;
     try {
@@ -68,8 +80,10 @@ function Product({ item, more }: { item: MenuItem; more: MenuItem[] }) {
         <div className="sf-p-info">
           {item.brand && <p className="sf-p-brand">{item.brand}</p>}
           <h1>{item.name}</h1>
+          <ItemBadges item={item} />
           <p className="sf-p-price">
             {item.ask_price ? 'Price on request' : s.price != null ? rupees(s.price) : ''}
+            {!item.ask_price && <SalePrice item={item} price={s.price} />}
             {s.mrp != null && (
               <>
                 {' '}
@@ -101,6 +115,7 @@ function Product({ item, more }: { item: MenuItem; more: MenuItem[] }) {
           )}
           <NoteInput item={item} s={s} />
           <div className="sf-p-buy">
+            <WishHeart itemId={item.id} />
             <BuyButton item={item} s={s} big />
           </div>
           <div className="sf-contact">
@@ -137,6 +152,12 @@ function Product({ item, more }: { item: MenuItem; more: MenuItem[] }) {
           )}
         </div>
       </div>
+      {reviews.length > 0 && (
+        <section className="sf-section">
+          <h2>Reviews</h2>
+          <ReviewList reviews={reviews} />
+        </section>
+      )}
       {more.length > 0 && (
         <section className="sf-cat">
           <h2>You may also like</h2>

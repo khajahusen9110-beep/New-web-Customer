@@ -12,7 +12,7 @@ const line = (productId: string, o = {}) => ({ key: productId, productId, varian
 const hashOf = (url: string) => url.slice(url.indexOf('#'));
 
 test('own domain: only sign-in pages move to the Sndmart address', () => {
-  assert.deepEqual(['/', '/checkout', '/orders', '/order/abc', '/poster', '/ordering-tips'].map(needsHomeAddress), [false, true, true, true, false, false]);
+  assert.deepEqual(['/', '/checkout', '/orders', '/order/abc', '/account', '/poster', '/ordering-tips'].map(needsHomeAddress), [false, true, true, true, true, false, false]);
 });
 test('own domain: the cart arrives with names and prices from the menu', () => {
   const url = handoffUrl('https://biryani-house.sndmart.in', '/checkout', [line(P, { note: ' Happy & "sweet" #1 ' }), line(Q, { variantId: V })], 'SAVE10');

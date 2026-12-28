@@ -8,10 +8,11 @@ import { rupees } from './format';
 import { getStorefront, getStorefrontMenu, getStorefrontPreview, type Storefront, type WebsiteDesign } from './api';
 import { cartCount, cartSubtotal, useSfCart } from './cart';
 import { currentPreviewToken, isOwnDomain, slugFromKey } from './detect';
-import { handoffUrl, linesFromMenu, needsHomeAddress, readHandoff } from './handoff';
+import { handoffUrl, linesFromMenu, needsHomeAddress, readHandoff, type HandoffLine } from './handoff';
 import MenuPage from './MenuPage';
 import { buildTheme, type Theme } from './theme';
 import { trackVisit } from './track';
+import { getCartCopy, saveCartCopy, useExtras } from './marketing';
 import './storefront.css';
 
 const CheckoutPage = lazy(() => import('./CheckoutPage'));
@@ -19,6 +20,7 @@ const OrderPage = lazy(() => import('./OrderPage'));
 const MyOrdersPage = lazy(() => import('./MyOrdersPage'));
 const PosterPage = lazy(() => import('./PosterPage'));
 const ProductPage = lazy(() => import('./ProductPage'));
+const AccountPage = lazy(() => import('./AccountPage'));
 
 export const SNDMART_APP_URL = 'https://play.google.com/store/apps/details?id=in.sndmart.app';
 
@@ -133,6 +135,35 @@ function useStorefrontAuth() {
   return ready;
 }
 
+/** A signed-in customer's cart is kept on the server too: it comes back on another phone, and the shop sees what was left behind. */
+function useCartCopy(storefrontId: string | null, isLoggedIn: boolean) {
+  const lines = useSfCart((s) => s.lines);
+  const cartFor = useSfCart((s) => s.storefrontId);
+  const [restored, setRestored] = useState<string | null>(null);
+  // an empty cart on this phone: bring back the one left on another phone
+  useEffect(() => {
+    if (!storefrontId || !isLoggedIn || restored === storefrontId) return;
+    setRestored(storefrontId);
+    if (useSfCart.getState().lines.length > 0) return;
+    getCartCopy(storefrontId).then((copy) => {
+      if (!copy?.length || useSfCart.getState().lines.length > 0) return;
+      getStorefrontMenu(storefrontId)
+        .then((menu) => {
+          const back = linesFromMenu(menu, { l: copy.map((c): HandoffLine => [c.product_id, c.variant_id || null, Math.min(Math.max(Math.round(Number(c.quantity) || 1), 1), 50)]) });
+          if (back.length && useSfCart.getState().lines.length === 0) useSfCart.getState().replace(back, useSfCart.getState().coupon);
+        })
+        .catch(() => undefined);
+    });
+  }, [storefrontId, isLoggedIn, restored]);
+  useEffect(() => {
+    if (!storefrontId || !isLoggedIn || restored !== storefrontId || cartFor !== storefrontId) return;
+    const t = setTimeout(() => {
+      saveCartCopy(storefrontId, lines.map((l) => ({ product_id: l.productId, variant_id: l.variantId, quantity: l.quantity }))).catch(() => undefined);
+    }, 3000);
+    return () => clearTimeout(t);
+  }, [storefrontId, isLoggedIn, restored, cartFor, lines]);
+}
+
 function PoweredBySndmart() {
   return (
     <footer className="sf-badge">
@@ -165,6 +196,11 @@ export function SfHeader({ title, back }: { title?: string; back?: string }) {
       <Link to="/orders" className="sf-link">
         My orders
       </Link>
+      {!sf.preview && (
+        <Link to="/account" className="sf-link">
+          Account
+        </Link>
+      )}
       {count > 0 && !sf.preview && !pathname.startsWith('/checkout') && (
         <Link to="/checkout" className="sf-cart" aria-label="Cart">
           <ShoppingBag size={18} />
@@ -305,6 +341,18 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
     if (sf && !sf.preview && sf.status === 'live' && !window.location.pathname.startsWith('/poster')) trackVisit(sf.id);
   }, [sf]);
 
+  // offers, ratings and the customer's own points and wishlist
+  const isLoggedIn = useSession((s) => s.isLoggedIn);
+  useEffect(() => {
+    if (sf && !sf.preview) useExtras.getState().load(sf.id);
+  }, [sf]);
+  useEffect(() => {
+    if (!sf || sf.preview) return;
+    if (isLoggedIn) useExtras.getState().loadAccount(sf.id);
+    else useExtras.getState().resetAccount();
+  }, [sf, isLoggedIn]);
+  useCartCopy(sf && !sf.preview && authReady ? sf.id : null, isLoggedIn);
+
   useWebsiteFont(sf?.design?.font);
   const theme = useMemo(() => buildTheme(sf?.design?.colors, sf?.theme?.primary_color), [sf]);
   const style = useMemo(() => designStyle(sf, theme), [sf, theme]);
@@ -338,6 +386,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
               <Route path="/orders" element={<MyOrdersPage />} />
               <Route path="/poster" element={<PosterPage />} />
               <Route path="/item/:id" element={<ProductPage />} />
+              <Route path="/account" element={<AccountPage />} />
               <Route path="*" element={<MenuPage />} />
             </Routes>
           </Suspense>

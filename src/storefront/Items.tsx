@@ -7,6 +7,7 @@ import { percentOff, wordsFor } from './categories';
 import { Icon } from './icons';
 import { useCanOrder, useStorefront } from './StorefrontApp';
 import { trackStep } from './track';
+import { ItemBadges, SalePrice, WishHeart } from './OffersUi';
 
 /** Digits for tel: / wa.me links (an Indian 10-digit number gets 91 in front for WhatsApp). */
 export const digits = (p: string) => p.replace(/\D/g, '');
@@ -135,6 +136,7 @@ export function ItemRow({ item, showImage = true, tile = false }: { item: MenuIt
       )}
       <div className="sf-item-text">
         <div className="sf-item-name">{shop ? <Link to={`/item/${item.id}`}>{item.name}</Link> : <><VegMark veg={item.is_veg} /> {item.name}</>}</div>
+        <ItemBadges item={item} />
         {facts && <div className="sf-item-facts">{facts}</div>}
         {!!item.specs?.length && (
           <ul className="sf-item-specs">
@@ -147,6 +149,7 @@ export function ItemRow({ item, showImage = true, tile = false }: { item: MenuIt
         )}
         <div className="sf-item-price">
           {item.ask_price ? <span className="sf-ask-text">Price on request</span> : rupees(s.price!)}
+          {!item.ask_price && <SalePrice item={item} price={s.price} />}
           {s.mrp != null && (
             <>
               {' '}
@@ -172,6 +175,7 @@ export function ItemRow({ item, showImage = true, tile = false }: { item: MenuIt
         {item.custom?.photo && s.qty > 0 && <div className="sf-item-facts">You add your photo at the checkout</div>}
       </div>
       <div className="sf-item-action">
+        <WishHeart itemId={item.id} />
         <BuyButton item={item} s={s} />
       </div>
     </div>
