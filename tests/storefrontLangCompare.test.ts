@@ -32,3 +32,10 @@ test('compare rows', () => {
   assert.deepEqual(rows.find((x) => x.label === 'Price per 100 g / ml')!.values, ['Rs 12', 'Rs 14']);
   assert.equal(perHundred(item('c', { unit: '1 pc' }), r), '');
 });
+
+test('branch links must be plain https sites', async () => {
+  const { safeBranches } = await import('../src/storefront/branchSites.ts');
+  const got = safeBranches([{ name: 'A', address: null, url: 'https://a.sndmart.in' }, { name: 'B', url: 'javascript:alert(1)' }, { name: 'C', url: 'https://c.in/x?y' }, null]);
+  assert.deepEqual(got.map((b) => b.name), ['A']);
+  assert.deepEqual(safeBranches('x'), []);
+});

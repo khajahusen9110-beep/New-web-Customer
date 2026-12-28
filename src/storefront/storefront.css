@@ -514,3 +514,9 @@
 .sf-compare thead img { display: block; width: 72px; height: 72px; object-fit: contain; margin-bottom: 4px; }
 .sf-compare tbody th { font-weight: 600; opacity: 0.8; }
 .sf-empty-inline { padding: 32px 0; text-align: center; }
+.sf-branches { max-width: 760px; margin: 24px auto 8px; padding: 0 16px; }
+.sf-branches h2 { font-size: 16px; margin: 0 0 8px; }
+.sf-branches ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sf-branches li { display: flex; flex-direction: column; padding: 10px 12px; border: 1px solid var(--outline-soft); border-radius: 12px; }
+.sf-branches a { font-weight: 700; color: var(--sf-primary); text-decoration: none; }
+.sf-branches span { font-size: 13px; opacity: 0.75; }
