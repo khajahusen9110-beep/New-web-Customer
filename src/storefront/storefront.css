@@ -477,3 +477,12 @@
 .sf-star-pick button { background: none; border: 0; font-size: 26px; color: var(--sf-line, #ccc); cursor: pointer; padding: 0 2px; }
 .sf-star-pick button.on { color: #f59e0b; }
 .sf-again { margin: -6px 0 6px 4px; }
+/* ---- bills (vendor advanced phase 2) */
+.sf-bill h2 { margin: 0 0 8px; text-transform: uppercase; letter-spacing: 1px; font-size: 16px; }
+.sf-bill-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0; }
+.sf-bill-table th, .sf-bill-table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--outline-soft, #eee); vertical-align: top; }
+.sf-bill-table th:not(:first-child), .sf-bill-table td:not(:first-child) { text-align: right; white-space: nowrap; }
+@media print {
+  .sf-header, .sf-tabs, .sf-cartbar, .sf-badge, .sf-noprint, .sf-preview-bar { display: none !important; }
+  .sf-card { border: 0; }
+}

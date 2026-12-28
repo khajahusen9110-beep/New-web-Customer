@@ -10,6 +10,7 @@ import { payWebsiteOrder } from './pay';
 import { bookedLabel } from './categories';
 import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
 import { ReviewForm } from './OffersUi';
+import { canAskReturn, getReturn, refundText, requestReturn, RETURN_STATUS, type ReturnKind, type ReturnRequest } from './business';
 import { useExtras } from './marketing';
 
 /** What each order status means to the customer. who = "hotel" or "shop"; own = the seller delivers it itself. */
@@ -25,6 +26,62 @@ function stepText(status: string, who: string, own: boolean, pickup: boolean): s
     case 'rejected': return `The ${who} could not take this order`;
     default: return status;
   }
+}
+
+/** "Something wrong?": a return, refund or replacement request in the 48 hours after delivery, and the shop's answer. */
+function ReturnBox({ order }: { order: WebsiteOrder }) {
+  const [req, setReq] = useState<ReturnRequest | null | undefined>(undefined);
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<ReturnKind>('refund');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    getReturn(order.id).then(setReq);
+  }, [order.id]);
+  if (req === undefined) return null;
+  if (req)
+    return (
+      <div className="sf-rate">
+        <h3>Your {req.kind === 'replace' ? 'replacement' : req.kind} request</h3>
+        <p className="sf-tight">{RETURN_STATUS[req.status]}</p>
+        {refundText(req) && <p className="sf-tight">{refundText(req)}</p>}
+        {req.vendor_note && <p className="sf-review-reply">{req.vendor_note}</p>}
+      </div>
+    );
+  if (!canAskReturn(order.delivered_at)) return null;
+  if (!open)
+    return (
+      <button className="sf-link-btn" onClick={() => setOpen(true)}>
+        Something wrong with this order?
+      </button>
+    );
+  const send = async () => {
+    setBusy(true);
+    try {
+      setReq(await requestReturn(order.id, kind, reason));
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="sf-rate">
+      <h3>Something wrong?</h3>
+      <div className="sf-seg" role="group" aria-label="What you want">
+        {(['refund', 'return', 'replace'] as ReturnKind[]).map((k) => (
+          <button key={k} className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>
+            {k === 'refund' ? 'Refund' : k === 'return' ? 'Return' : 'Replace'}
+          </button>
+        ))}
+      </div>
+      <textarea className="sf-input" rows={3} maxLength={500} placeholder="What went wrong?" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <button className="sf-btn" disabled={busy || reason.trim().length < 5} onClick={send}>
+        {busy ? 'Sending…' : 'Send to the shop'}
+      </button>
+      <p className="sf-muted sf-small">The shop decides and gives the money back itself. You can ask within 48 hours of delivery.</p>
+    </div>
+  );
 }
 
 /** Stars for each item of a delivered order (once each; they can be changed from the account page). */
@@ -159,6 +216,12 @@ export default function OrderPage() {
               <b>Total</b>
               <b>{rupees(order.advance_total ?? order.total_amount, 2)}</b>
             </div>
+            {order.status === 'delivered' && (
+              <Link to={`/bill/${order.id}`} className="sf-link-btn">
+                View bill
+              </Link>
+            )}
+            {order.status === 'delivered' && <ReturnBox order={order} />}
             {order.status === 'delivered' && Date.now() - Date.parse(order.created_at) < 30 * 86_400_000 && <RateOrder order={order} />}
             <p className="sf-muted sf-small">
               {indiaTime(order.created_at)} • {order.payment_method === 'cash' ? (pickup ? `Cash at the ${who}` : 'Cash on delivery') : 'UPI'}

@@ -171,6 +171,7 @@ export interface WebsiteOrder {
   discount_amount?: number | null;
   /** the day and time the customer booked */
   scheduled_for?: string | null;
+  delivered_at?: string | null;
 }
 
 export interface CartLineInput { product_id: string; variant_id: string | null; quantity: number; custom_note?: string | null; custom_photo_path?: string | null }
@@ -241,7 +242,7 @@ export async function placeWebsiteOrder(p: {
   return row;
 }
 
-const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at,delivery_by,fulfilment,discount_amount,scheduled_for';
+const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at,delivery_by,fulfilment,discount_amount,scheduled_for,delivered_at';
 
 export async function getWebsiteOrder(orderId: string): Promise<(WebsiteOrder & { order_items: QuoteLine[] }) | null> {
   const { data, error } = await supabase

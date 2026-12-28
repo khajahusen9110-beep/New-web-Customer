@@ -21,6 +21,7 @@ const MyOrdersPage = lazy(() => import('./MyOrdersPage'));
 const PosterPage = lazy(() => import('./PosterPage'));
 const ProductPage = lazy(() => import('./ProductPage'));
 const AccountPage = lazy(() => import('./AccountPage'));
+const BillPage = lazy(() => import('./BillPage'));
 
 export const SNDMART_APP_URL = 'https://play.google.com/store/apps/details?id=in.sndmart.app';
 
@@ -387,6 +388,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
               <Route path="/poster" element={<PosterPage />} />
               <Route path="/item/:id" element={<ProductPage />} />
               <Route path="/account" element={<AccountPage />} />
+              <Route path="/bill/:id" element={<BillPage />} />
               <Route path="*" element={<MenuPage />} />
             </Routes>
           </Suspense>
