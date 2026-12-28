@@ -42,7 +42,7 @@ export default function MyOrdersPage() {
               <span>
                 {rupees(o.advance_total ?? o.total_amount, 2)}
                 <br />
-                <span className="sf-muted sf-small">{o.status.replace(/_/g, ' ')}</span>
+                <span className="sf-muted sf-small">{o.fulfilment === 'pickup' && o.status === 'delivered' ? 'collected' : o.status.replace(/_/g, ' ')}</span>
               </span>
             </Link>
           ))

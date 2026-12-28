@@ -9,14 +9,14 @@ import { payWebsiteOrder } from './pay';
 import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
 
 /** What each order status means to the customer. who = "hotel" or "shop"; own = the seller delivers it itself. */
-function stepText(status: string, who: string, own: boolean): string {
+function stepText(status: string, who: string, own: boolean, pickup: boolean): string {
   switch (status) {
     case 'pending': return `Waiting for the ${who} to accept`;
     case 'confirmed': return `Accepted by the ${who}`;
     case 'preparing': return who === 'shop' ? 'Being packed' : 'Being prepared';
-    case 'ready': return own ? `Ready, the ${who} will bring it to you` : `Ready, a rider is on the way to the ${who}`;
+    case 'ready': return pickup ? `Ready! Collect it at the ${who}` : own ? `Ready, the ${who} will bring it to you` : `Ready, a rider is on the way to the ${who}`;
     case 'out_for_delivery': return 'On the way to you';
-    case 'delivered': return 'Delivered';
+    case 'delivered': return pickup ? 'Collected' : 'Delivered';
     case 'cancelled': return 'Cancelled';
     case 'rejected': return `The ${who} could not take this order`;
     default: return status;
@@ -67,6 +67,7 @@ export default function OrderPage() {
     }
   }
 
+  const pickup = order?.fulfilment === 'pickup';
   const unpaid = !!order && order.payment_method === 'upi' && order.payment_status !== 'paid' && ['pending', 'confirmed'].includes(order.status);
 
   return (
@@ -82,13 +83,20 @@ export default function OrderPage() {
         ) : (
           <div className="sf-card">
             <h3>Order #{order.order_number}</h3>
-            <p className="sf-status">{stepText(order.status, who, order.delivery_by === 'vendor')}</p>
+            <p className="sf-status">{stepText(order.status, who, order.delivery_by === 'vendor', pickup)}</p>
             {otp && (
               <div className="sf-otp" role="status">
-                <span className="sf-small sf-muted">Delivery OTP</span>
+                <span className="sf-small sf-muted">{pickup ? 'Pickup OTP' : 'Delivery OTP'}</span>
                 <b className="sf-otp-code">{otp}</b>
-                <span className="sf-small sf-muted">Give this code to the {who}'s delivery person when you get your order. Do not share it before.</span>
+                <span className="sf-small sf-muted">{pickup ? `Tell this code at the ${who} when you take your order. Do not share it before.` : `Give this code to the ${who}'s delivery person when you get your order. Do not share it before.`}</span>
               </div>
+            )}
+            {pickup && !['delivered', 'cancelled', 'rejected'].includes(order.status) && (
+              <p className="sf-tight">
+                Collect from <b>{sf.vendor.name}</b>
+                {sf.vendor.address ? `, ${sf.vendor.address}` : ''}
+                {sf.fulfilment?.pickup_note ? ` (${sf.fulfilment.pickup_note})` : ''}
+              </p>
             )}
             {unpaid && (
               <>
@@ -107,8 +115,14 @@ export default function OrderPage() {
                 <span>{rupees(l.quantity * l.unit_price, 2)}</span>
               </div>
             ))}
+            {!!order.discount_amount && (
+              <div className="sf-line">
+                <span>Coupon</span>
+                <span>− {rupees(order.discount_amount, 2)}</span>
+              </div>
+            )}
             <div className="sf-line">
-              <span>Delivery</span>
+              <span>{pickup ? 'Pickup' : 'Delivery'}</span>
               <span>{order.delivery_fee > 0 ? rupees(order.delivery_fee, 2) : 'Free'}</span>
             </div>
             <div className="sf-line">
@@ -116,7 +130,7 @@ export default function OrderPage() {
               <b>{rupees(order.advance_total ?? order.total_amount, 2)}</b>
             </div>
             <p className="sf-muted sf-small">
-              {shortDateTime(order.created_at)} • {order.payment_method === 'cash' ? 'Cash on delivery' : 'UPI'}
+              {shortDateTime(order.created_at)} • {order.payment_method === 'cash' ? (pickup ? `Cash at the ${who}` : 'Cash on delivery') : 'UPI'}
             </p>
           </div>
         )}

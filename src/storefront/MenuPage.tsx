@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CenterSpinner, ErrorCard } from '../components/ui';
 import { rupees } from '../lib/utils';
-import { getStorefrontMenu, type MenuCategory, type MenuItem, type SectionType } from './api';
+import { getStorefrontMenu, type MenuCategory, type MenuItem, type SectionType, type WebsiteOffer } from './api';
 import { cartCount, cartSubtotal, lineKey, useSfCart } from './cart';
-import { SfHeader, SfPage, useCanOrder, usePreviewToken, useStorefront } from './StorefrontApp';
+import { canDeliver, canPickup, SfHeader, SfPage, useCanOrder, usePreviewToken, useStorefront } from './StorefrontApp';
+import { trackStep } from './track';
 
 /** "18:00:00" -> "6:00 PM" */
 function clock(t: string | null): string {
@@ -22,7 +23,8 @@ function VegMark({ veg }: { veg: boolean | null }) {
   return <span className={`sf-veg ${veg ? 'veg' : 'nonveg'}`} aria-label={veg ? 'Veg' : 'Non-veg'} />;
 }
 
-function ItemRow({ item, canOrder, showImage = true, shop = false }: { item: MenuItem; canOrder: boolean; showImage?: boolean; shop?: boolean }) {
+function ItemRow({ item, canOrder, showImage = true, shop = false, tile = false }: { item: MenuItem; canOrder: boolean; showImage?: boolean; shop?: boolean; tile?: boolean }) {
+  const sf = useStorefront();
   const lines = useSfCart((s) => s.lines);
   const add = useSfCart((s) => s.add);
   const setQuantity = useSfCart((s) => s.setQuantity);
@@ -38,8 +40,16 @@ function ItemRow({ item, canOrder, showImage = true, shop = false }: { item: Men
   // the MRP only means something next to the item's own price (a size has its own price)
   const mrp = !variant && item.mrp != null && item.mrp > price ? item.mrp : null;
   const facts = [item.brand, variant ? null : item.unit].filter(Boolean).join(' • ');
+  const maxQty = variant ? null : item.max_qty ?? null;
+  const soldOut = !variant && item.sold_out === true;
   return (
-    <div className="sf-item">
+    <div className={`sf-item${soldOut ? ' sf-soldout' : ''}${item.image_url && showImage ? ' has-img' : ''}`}>
+      {showImage && (item.image_url || tile) && (
+        <div className="sf-item-media">
+          {item.image_url ? <img src={item.image_url} alt="" loading="lazy" className="sf-item-img" /> : <div className="sf-item-img sf-item-tile" aria-hidden="true">{item.name.trim().charAt(0).toUpperCase()}</div>}
+          {mrp != null && <span className="sf-off-tag">{Math.round(((mrp - price) / mrp) * 100)}% off</span>}
+        </div>
+      )}
       <div className="sf-item-text">
         <div className="sf-item-name">
           {!shop && <VegMark veg={item.is_veg} />} {item.name}
@@ -50,11 +60,13 @@ function ItemRow({ item, canOrder, showImage = true, shop = false }: { item: Men
           {mrp != null && (
             <>
               {' '}
-              <s className="sf-mrp">MRP {rupees(mrp)}</s> <span className="sf-off">{Math.round(((mrp - price) / mrp) * 100)}% off</span>
+              <s className="sf-mrp">MRP {rupees(mrp)}</s>
+              {(!showImage || !(item.image_url || tile)) && <span className="sf-off"> {Math.round(((mrp - price) / mrp) * 100)}% off</span>}
             </>
           )}
         </div>
         {minQty > 1 && <div className="sf-item-facts">Minimum {minQty}</div>}
+        {!soldOut && maxQty != null && maxQty <= 5 && <div className="sf-item-few">Only {maxQty} left</div>}
         {item.description && <div className="sf-item-desc">{item.description}</div>}
         {item.variants.length > 1 && (
           <select className="sf-select" value={variantId ?? ''} onChange={(e) => setVariantId(e.target.value)} aria-label={`${item.name} size`}>
@@ -76,38 +88,104 @@ function ItemRow({ item, canOrder, showImage = true, shop = false }: { item: Men
           />
         )}
       </div>
-      <div className="sf-item-side">
-        {showImage && item.image_url && <img src={item.image_url} alt="" loading="lazy" className="sf-item-img" />}
-        {canOrder &&
-          (qty === 0 ? (
-            <button
-              className="sf-add"
-              onClick={() =>
-                add({
-                  productId: item.id,
-                  variantId: variant?.id ?? null,
-                  name: item.name,
-                  label: variant?.label ?? '',
-                  price,
-                  minQty,
-                  extra: item.custom?.extra_charge ?? 0,
-                })
-              }
-            >
-              ADD
+      <div className="sf-item-action">
+        {soldOut ? (
+          <span className="sf-soldout-tag">Sold out</span>
+        ) : !canOrder ? null : qty === 0 ? (
+          <button
+            className="sf-add"
+            aria-label={`Add ${item.name}`}
+            onClick={() => {
+              add({
+                productId: item.id,
+                variantId: variant?.id ?? null,
+                name: item.name,
+                label: variant?.label ?? '',
+                price,
+                minQty,
+                maxQty: maxQty ?? undefined,
+                extra: item.custom?.extra_charge ?? 0,
+              });
+              trackStep(sf.id, 'cart');
+            }}
+          >
+            ADD
+          </button>
+        ) : (
+          <div className="sf-stepper">
+            <button onClick={() => setQuantity(key, qty - 1)} aria-label="Less">
+              −
             </button>
-          ) : (
-            <div className="sf-stepper">
-              <button onClick={() => setQuantity(key, qty - 1)} aria-label="Less">
-                −
-              </button>
-              <span>{qty}</span>
-              <button onClick={() => setQuantity(key, qty + 1)} aria-label="More">
-                +
-              </button>
-            </div>
-          ))}
+            <span>{qty}</span>
+            <button onClick={() => setQuantity(key, qty + 1)} disabled={maxQty != null && qty >= maxQty} aria-label="More">
+              +
+            </button>
+          </div>
+        )}
       </div>
+    </div>
+  );
+}
+
+/** "10% off up to ₹50" */
+export function offerText(o: WebsiteOffer): string {
+  return o.kind === 'percent' ? `${o.value}% off${o.max_discount ? ` up to ${rupees(o.max_discount)}` : ''}` : `${rupees(o.value)} off`;
+}
+
+/** The vendor's open coupons; a tap keeps the code for the checkout. */
+function Offers({ offers }: { offers: WebsiteOffer[] }) {
+  const coupon = useSfCart((s) => s.coupon);
+  const setCoupon = useSfCart((s) => s.setCoupon);
+  if (offers.length === 0) return null;
+  return (
+    <div className="sf-offers">
+      {offers.map((o) => {
+        const on = coupon === o.code;
+        const rule = [o.first_order_only ? 'first order' : null, o.min_order > 0 ? `above ${rupees(o.min_order)}` : null].filter(Boolean).join(', ');
+        return (
+          <button key={o.code} className={`sf-offer${on ? ' on' : ''}`} onClick={() => setCoupon(on ? '' : o.code)} aria-pressed={on}>
+            <b>{offerText(o)}</b>
+            {rule && <span>{rule}</span>}
+            <em>{on ? `${o.code} applied ✓` : `Use ${o.code}`}</em>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Jumps between categories; marks the one being read. */
+function CategoryChips({ categories }: { categories: { id: string; name: string }[] }) {
+  const [active, setActive] = useState(categories[0]?.id);
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const seen = new Set<string>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => (e.isIntersecting ? seen.add(e.target.id) : seen.delete(e.target.id)));
+        const top = categories.find((c) => seen.has(c.id));
+        if (top) setActive(top.id);
+      },
+      { rootMargin: '-130px 0px -55% 0px' },
+    );
+    categories.forEach((c) => {
+      const el = document.getElementById(c.id);
+      if (el) io.observe(el);
+    });
+    return () => io.disconnect();
+  }, [categories]);
+  useEffect(() => {
+    // keeps the marked chip in view without moving the page
+    const chip = row.current?.querySelector<HTMLElement>('.on');
+    if (chip && row.current) row.current.scrollTo({ left: chip.offsetLeft - 60, behavior: 'smooth' });
+  }, [active]);
+  return (
+    <div className="sf-catbar" ref={row}>
+      {categories.map((c) => (
+        <button key={c.id} className={active === c.id ? 'on' : ''} onClick={() => document.getElementById(c.id)?.scrollIntoView({ behavior: 'smooth' })}>
+          {c.name}
+        </button>
+      ))}
     </div>
   );
 }
@@ -145,9 +223,14 @@ export default function MenuPage() {
     return design.featured_product_ids.map((id) => all.get(id)).filter((i): i is MenuItem => !!i);
   }, [menu, design.featured_product_ids]);
 
+  const cats = useMemo(() => (shown ?? []).map((c, i) => ({ id: `sf-c-${c.category_id ?? i}`, name: c.category })), [shown]);
+  // a card without a photo gets a letter tile, but only next to cards that have photos
+  const anyPhoto = useMemo(() => !!menu?.some((c) => c.items.some((i) => i.image_url)), [menu]);
+
   const d = sf.delivery;
   const deliveryText =
     d.mode === 'free' ? 'Free delivery' : d.mode === 'free_above' ? `Free delivery above ${rupees(d.free_above)}, else ${rupees(d.fee)}` : `Delivery ${rupees(d.fee)}`;
+  const delivers = canDeliver(sf);
   const showImages = design.menu_style !== 'compact' && design.layout !== 'minimal';
   const heroImage = design.hero.image_url || sf.vendor.banner_url;
   const scrollToMenu = () => document.getElementById('sf-menu')?.scrollIntoView({ behavior: 'smooth' });
@@ -155,11 +238,12 @@ export default function MenuPage() {
   const infoChips = (
     <div className="sf-chips">
       <span className="sf-chip">Direct rate</span>
-      <span className="sf-chip">{deliveryText}</span>
+      {delivers && <span className="sf-chip">{deliveryText}</span>}
+      {canPickup(sf) && <span className="sf-chip">{delivers ? 'Pickup available' : 'Pickup only'}</span>}
       {sf.rules.min_order > 0 && <span className="sf-chip">Minimum order {rupees(sf.rules.min_order)}</span>}
-      {sf.rules.radius_km != null && <span className="sf-chip">Delivers up to {sf.rules.radius_km} km</span>}
+      {delivers && sf.rules.radius_km != null && <span className="sf-chip">Delivers up to {sf.rules.radius_km} km</span>}
       {!sf.rules.cash && <span className="sf-chip">UPI only</span>}
-      {!sf.rules.upi && <span className="sf-chip">Cash on delivery only</span>}
+      {!sf.rules.upi && <span className="sf-chip">Cash only</span>}
     </div>
   );
 
@@ -221,7 +305,7 @@ export default function MenuPage() {
           <section key={type} id="sf-menu" className={`sf-menu sf-menu-${design.menu_style}`}>
             {(design.show_search || (design.show_veg_filter && !shop)) && (
               <div className="sf-menu-tools">
-                {design.show_search && <input className="sf-search" placeholder={shop ? 'Search products' : 'Search the menu'} value={query} onChange={(e) => setQuery(e.target.value)} />}
+                {design.show_search && <input id="sf-search" type="search" className="sf-search" placeholder={shop ? 'Search products' : 'Search the menu'} value={query} onChange={(e) => setQuery(e.target.value)} />}
                 {design.show_veg_filter && !shop && (
                   <label className="sf-veg-toggle">
                     <input type="checkbox" checked={vegOnly} onChange={(e) => setVegOnly(e.target.checked)} /> Veg only
@@ -229,6 +313,7 @@ export default function MenuPage() {
                 )}
               </div>
             )}
+            {cats.length > 1 && <CategoryChips categories={cats} />}
             {error ? (
               <ErrorCard message={error} onRetry={load} />
             ) : !shown ? (
@@ -236,12 +321,12 @@ export default function MenuPage() {
             ) : shown.length === 0 ? (
               <p className="sf-muted">No items found.</p>
             ) : (
-              shown.map((c) => (
-                <section key={c.category_id ?? c.category} className="sf-cat">
+              shown.map((c, n) => (
+                <section key={c.category_id ?? c.category} id={cats[n].id} className="sf-cat">
                   <h2>{c.category}</h2>
                   <div className="sf-cat-items">
                     {c.items.map((i) => (
-                      <ItemRow key={i.id} item={i} canOrder={canOrder} showImage={showImages} shop={shop} />
+                      <ItemRow key={i.id} item={i} canOrder={canOrder} showImage={showImages} shop={shop} tile={anyPhoto && design.menu_style === 'grid'} />
                     ))}
                   </div>
                 </section>
@@ -341,7 +426,7 @@ export default function MenuPage() {
     <>
       <SfHeader />
       {leading.map(section)}
-      <SfPage>
+      <SfPage wide={design.menu_style === 'grid'}>
         <section className="sf-hero">
           {(design.hero.style !== 'banner' && design.hero.style !== 'split') || !visible.some((x) => x.type === 'hero') ? (
             <>
@@ -351,6 +436,7 @@ export default function MenuPage() {
           ) : null}
           {sf.vendor.address && <p className="sf-muted">{sf.vendor.address}</p>}
           {infoChips}
+          <Offers offers={sf.offers ?? []} />
           {!sf.accepting_orders && <div className="sf-closed">{sf.closed_reason ?? 'Not taking orders right now.'}</div>}
         </section>
         {rest.map((x) => (wide.has(x.type) ? <div key={x.type} className="sf-bleed">{section(x.type)}</div> : section(x.type)))}

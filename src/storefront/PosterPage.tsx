@@ -7,7 +7,8 @@ export default function PosterPage() {
   const sf = useStorefront();
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
-    QRCode.toDataURL(sf.url, { width: 720, margin: 1, errorCorrectionLevel: 'M' }).then(setQr).catch(() => setQr(null));
+    // ?s=qr lets the vendor see how many people scanned the poster
+    QRCode.toDataURL(`${sf.url.replace(/\/$/, '')}/?s=qr`, { width: 720, margin: 1, errorCorrectionLevel: 'M' }).then(setQr).catch(() => setQr(null));
   }, [sf.url]);
   return (
     <div className="sf-poster">

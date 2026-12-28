@@ -6,11 +6,13 @@ import { getAddresses, getCity, getCodAdvanceQuote } from '../lib/repository';
 import type { CustomerAddress } from '../lib/types';
 import { errorMessage, rupees } from '../lib/utils';
 import { useSession } from '../store/session';
-import { getWebsiteQuote, placeWebsiteOrder, type Quote } from './api';
+import { getWebsiteQuote, placeWebsiteOrder, type Fulfilment, type Quote } from './api';
 import { cartSubtotal, linePrice, useSfCart } from './cart';
 import { payWebsiteOrder } from './pay';
 import SfLogin from './SfLogin';
-import { deliveredByText, SfHeader, SfPage, useStorefront } from './StorefrontApp';
+import { offerText } from './MenuPage';
+import { canDeliver, canPickup, deliveredByText, sellerWord, SfHeader, SfPage, useStorefront } from './StorefrontApp';
+import { trackStep } from './track';
 
 export default function CheckoutPage() {
   const sf = useStorefront();
@@ -25,6 +27,11 @@ export default function CheckoutPage() {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [payment, setPayment] = useState<'upi' | 'cash'>(sf.rules.upi ? 'upi' : 'cash');
+  const [fulfilment, setFulfilment] = useState<Fulfilment>(canDeliver(sf) ? 'delivery' : 'pickup');
+  const pickup = fulfilment === 'pickup';
+  const coupon = useSfCart((s) => s.coupon);
+  const setCoupon = useSfCart((s) => s.setCoupon);
+  const [typed, setTyped] = useState(coupon);
   const [notes, setNotes] = useState('');
   const [placing, setPlacing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +40,10 @@ export default function CheckoutPage() {
     () => lines.map((l) => ({ product_id: l.productId, variant_id: l.variantId, quantity: l.quantity, custom_note: l.note?.trim() || null })),
     [lines],
   );
+
+  useEffect(() => {
+    if (!sf.preview && items.length > 0) trackStep(sf.id, 'checkout');
+  }, [sf.id, sf.preview, items.length]);
 
   // The address map starts in the hotel's city, and new addresses belong to it.
   useEffect(() => {
@@ -54,13 +65,13 @@ export default function CheckoutPage() {
     if (!isLoggedIn || items.length === 0) return;
     let alive = true;
     setQuoteError(null);
-    getWebsiteQuote(sf.id, addressId, items)
+    getWebsiteQuote(sf.id, pickup ? null : addressId, items, fulfilment, coupon)
       .then((q) => alive && setQuote(q))
       .catch((e: Error) => alive && (setQuote(null), setQuoteError(e.message)));
     return () => {
       alive = false;
     };
-  }, [isLoggedIn, sf.id, addressId, items]);
+  }, [isLoggedIn, sf.id, addressId, items, fulfilment, pickup, coupon]);
 
   // Cash on Delivery can need an advance paid online (same city rule as the Sndmart app): show it before the order is placed.
   const [codAdvance, setCodAdvance] = useState({ advance: 0, rest: 0 });
@@ -78,11 +89,11 @@ export default function CheckoutPage() {
   }, [payment, quote?.total, sf.vendor.city_id]);
 
   async function place() {
-    if (!addressId) return setError('Please add a delivery address.');
+    if (!pickup && !addressId) return setError('Please add a delivery address.');
     setError(null);
     setPlacing('Placing your order…');
     try {
-      const order = await placeWebsiteOrder({ storefrontId: sf.id, addressId, paymentMethod: payment, items, notes });
+      const order = await placeWebsiteOrder({ storefrontId: sf.id, addressId: pickup ? null : addressId, paymentMethod: payment, items, notes, fulfilment, coupon: quote?.coupon && !quote.coupon.problem ? coupon : null });
       clearCart();
       // UPI orders, and cash orders that need an advance paid online, are paid now.
       if (order.payment_method === 'upi' && order.payment_status !== 'paid') {
@@ -147,6 +158,32 @@ export default function CheckoutPage() {
           <SfLogin onDone={() => undefined} />
         ) : (
           <>
+            {canPickup(sf) && canDeliver(sf) && (
+              <div className="sf-seg" role="group" aria-label="Delivery or pickup">
+                <button className={pickup ? '' : 'on'} aria-pressed={!pickup} onClick={() => setFulfilment('delivery')}>
+                  Home delivery
+                </button>
+                <button className={pickup ? 'on' : ''} aria-pressed={pickup} onClick={() => setFulfilment('pickup')}>
+                  Pickup
+                </button>
+              </div>
+            )}
+            {pickup ? (
+              <div className="sf-card">
+                <h3>Collect from</h3>
+                <p className="sf-tight">
+                  <b>{sf.vendor.name}</b>
+                  {sf.vendor.address ? `, ${sf.vendor.address}` : ''}
+                </p>
+                {sf.fulfilment?.pickup_note && <p className="sf-tight">{sf.fulfilment.pickup_note}</p>}
+                {sf.vendor.latitude != null && sf.vendor.longitude != null && (
+                  <a className="sf-link-btn" href={`https://www.google.com/maps?q=${sf.vendor.latitude},${sf.vendor.longitude}`} target="_blank" rel="noopener noreferrer">
+                    Open in maps
+                  </a>
+                )}
+                <p className="sf-muted sf-small">We tell you when it is ready. The {sellerWord(sf)} gets your name and phone number for this order.</p>
+              </div>
+            ) : (
             <div className="sf-card">
               <h3>Deliver to</h3>
               {addresses === null ? (
@@ -165,6 +202,7 @@ export default function CheckoutPage() {
                 + Add a new address
               </button>
             </div>
+            )}
 
             <div className="sf-card">
               <h3>Payment</h3>
@@ -175,19 +213,55 @@ export default function CheckoutPage() {
               )}
               {sf.rules.cash && (
                 <label className="sf-radio">
-                  <input type="radio" name="pay" checked={payment === 'cash'} onChange={() => setPayment('cash')} /> <span>Cash on delivery</span>
+                  <input type="radio" name="pay" checked={payment === 'cash'} onChange={() => setPayment('cash')} /> <span>{pickup ? `Cash at the ${sellerWord(sf)}` : 'Cash on delivery'}</span>
                 </label>
               )}
               {payment === 'cash' && codAdvance.advance > 0 && (
                 <p className="sf-muted sf-small">
-                  This order needs {rupees(codAdvance.advance, 2)} paid now by UPI; the rest, {rupees(codAdvance.rest, 2)}, is paid in cash on delivery.
+                  This order needs {rupees(codAdvance.advance, 2)} paid now by UPI; the rest, {rupees(codAdvance.rest, 2)}, is paid in cash {pickup ? 'when you collect it' : 'on delivery'}.
                 </p>
               )}
             </div>
 
             <div className="sf-card">
+              <h3>Coupon</h3>
+              {quote?.coupon && !quote.coupon.problem && coupon ? (
+                <div className="sf-line sf-coupon-on">
+                  <span>
+                    <b>{quote.coupon.code}</b> applied, you save {rupees(quote.coupon.discount, 2)}
+                  </span>
+                  <button className="sf-link-btn" onClick={() => (setCoupon(''), setTyped(''))}>
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <form
+                    className="sf-coupon"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setCoupon(typed);
+                    }}
+                  >
+                    <input className="sf-input" placeholder="Coupon code" value={typed} maxLength={15} autoCapitalize="characters" onChange={(e) => setTyped(e.target.value.toUpperCase())} aria-label="Coupon code" />
+                    <button className="sf-add" type="submit" disabled={!typed.trim()}>
+                      Apply
+                    </button>
+                  </form>
+                  {quote?.coupon?.problem && coupon && <p className="sf-error sf-small">{quote.coupon.problem}</p>}
+                  {(sf.offers ?? []).map((o) => (
+                    <button key={o.code} className="sf-link-btn sf-offer-line" onClick={() => (setTyped(o.code), setCoupon(o.code))}>
+                      {o.code}: {offerText(o)}
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+
+            <div className="sf-card">
               <BillRow label="Items" value={rupees(subtotal, 2)} />
-              <BillRow label="Delivery" value={quote ? (quote.delivery_fee > 0 ? rupees(quote.delivery_fee, 2) : 'Free') : '…'} />
+              {!!quote?.discount && <BillRow label={`Coupon ${quote.coupon?.code ?? ''}`} value={`− ${rupees(quote.discount, 2)}`} accent />}
+              <BillRow label={pickup ? 'Pickup' : 'Delivery'} value={quote ? (quote.delivery_fee > 0 ? rupees(quote.delivery_fee, 2) : 'Free') : '…'} />
               <BillRow label="To pay" value={quote ? rupees(quote.total, 2) : '…'} bold />
               {quote && quote.lines.some((ql) => (() => { const l = lines.find((x) => x.productId === ql.product_id && (x.variantId ?? null) === (ql.variant_id ?? null)); return !l || linePrice(l) !== ql.unit_price; })()) && (
                 <p className="sf-muted sf-small">Some rates changed since you added them; the total above has today's rates.</p>
@@ -197,7 +271,7 @@ export default function CheckoutPage() {
               {quote?.problem && <p className="sf-error">{quote.problem}</p>}
               {error && <p className="sf-error">{error}</p>}
               {sf.preview && <p className="sf-error">This is a preview. Ordering is off here.</p>}
-              <button className="sf-btn" disabled={sf.preview || !!placing || !quote || !quote.accepting_orders || !!quote.problem || !addressId} onClick={place}>
+              <button className="sf-btn" disabled={sf.preview || !!placing || !quote || !quote.accepting_orders || !!quote.problem || (!pickup && !addressId)} onClick={place}>
                 {placing ??
                   (!quote
                     ? 'Place order'
@@ -205,7 +279,7 @@ export default function CheckoutPage() {
                       ? `Pay ${rupees(codAdvance.advance, 2)} advance & place order`
                       : `Place order • ${rupees(quote.total, 2)}`)}
               </button>
-              <p className="sf-muted sf-small">{deliveredByText(sf)}</p>
+              <p className="sf-muted sf-small">{pickup ? `You collect this order at ${sf.vendor.name}.` : deliveredByText(sf)}</p>
             </div>
           </>
         )}

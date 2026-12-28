@@ -11,6 +11,8 @@ export interface SfCartLine {
   quantity: number;
   /** the least the shop sells at once (for example 6 eggs); fewer removes the line */
   minQty?: number;
+  /** the most one order can take (shops: what is in stock) */
+  maxQty?: number;
   /** cakes, gifts: the customer's message (name on the cake) */
   note?: string;
   /** what the shop adds when there is a message */
@@ -20,16 +22,20 @@ export interface SfCartLine {
 interface SfCartState {
   storefrontId: string | null;
   lines: SfCartLine[];
+  /** the coupon the customer picked on the home page or typed at checkout */
+  coupon: string;
   /** Switches the cart to another website (a cart never mixes hotels or shops). */
   useStorefront: (id: string) => void;
   add: (line: Omit<SfCartLine, 'key' | 'quantity'>) => void;
   setQuantity: (key: string, quantity: number) => void;
   setNote: (key: string, note: string) => void;
+  setCoupon: (code: string) => void;
   clear: () => void;
 }
 
 export const lineKey = (productId: string, variantId: string | null) => (variantId ? `${productId}:${variantId}` : productId);
 const MAX_QTY = 50;
+const maxOf = (l: { maxQty?: number }) => Math.min(l.maxQty ?? MAX_QTY, MAX_QTY);
 
 /** One item's price in the cart: the website price, plus the shop's charge when a message is written. */
 export const linePrice = (l: SfCartLine) => l.price + (l.note?.trim() ? l.extra ?? 0 : 0);
@@ -39,8 +45,9 @@ export const useSfCart = create<SfCartState>()(
     (set, get) => ({
       storefrontId: null,
       lines: [],
+      coupon: '',
       useStorefront: (id) => {
-        if (get().storefrontId !== id) set({ storefrontId: id, lines: [] });
+        if (get().storefrontId !== id) set({ storefrontId: id, lines: [], coupon: '' });
       },
       add: (line) => {
         const key = lineKey(line.productId, line.variantId);
@@ -49,18 +56,19 @@ export const useSfCart = create<SfCartState>()(
         const min = Math.max(1, line.minQty ?? 1);
         set({
           lines: hit
-            ? lines.map((l) => (l.key === key ? { ...l, quantity: Math.min(l.quantity + 1, MAX_QTY) } : l))
-            : [...lines, { ...line, key, quantity: Math.min(min, MAX_QTY) }],
+            ? lines.map((l) => (l.key === key ? { ...l, maxQty: line.maxQty, quantity: Math.min(l.quantity + 1, maxOf(line)) } : l))
+            : [...lines, { ...line, key, quantity: Math.min(min, maxOf(line)) }],
         });
       },
       setQuantity: (key, quantity) =>
         set({
           lines: get()
             .lines.filter((l) => l.key !== key || quantity >= Math.max(1, l.minQty ?? 1))
-            .map((l) => (l.key === key ? { ...l, quantity: Math.min(quantity, MAX_QTY) } : l)),
+            .map((l) => (l.key === key ? { ...l, quantity: Math.min(quantity, maxOf(l)) } : l)),
         }),
       setNote: (key, note) => set({ lines: get().lines.map((l) => (l.key === key ? { ...l, note: note.slice(0, 300) } : l)) }),
-      clear: () => set({ lines: [] }),
+      setCoupon: (code) => set({ coupon: code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15) }),
+      clear: () => set({ lines: [], coupon: '' }),
     }),
     { name: 'sndmart-storefront-cart' },
   ),

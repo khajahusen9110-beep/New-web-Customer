@@ -15,6 +15,18 @@ export interface StorefrontVendor {
   longitude: number | null;
 }
 
+export type Fulfilment = 'delivery' | 'pickup';
+
+export interface WebsiteOffer {
+  code: string;
+  kind: 'percent' | 'flat';
+  value: number;
+  max_discount: number | null;
+  min_order: number;
+  first_order_only: boolean;
+  ends_at: string | null;
+}
+
 export type SectionType = 'announcement' | 'hero' | 'featured' | 'menu' | 'gallery' | 'about' | 'hours' | 'contact' | 'map';
 
 /** How the website looks: the template's layout plus the hotel's published design (or the draft, in preview). */
@@ -54,6 +66,10 @@ export interface Storefront {
   closed_reason: string | null;
   delivery: { mode: 'free' | 'fixed' | 'free_above'; fee: number; free_above: number | null };
   vendor: StorefrontVendor;
+  /** home delivery and/or collecting at the shop */
+  fulfilment?: { delivery: boolean; pickup: boolean; pickup_note: string | null };
+  /** the vendor's coupons that are open now */
+  offers?: WebsiteOffer[];
   about: string | null;
   announcement: string | null;
   seo_title: string | null;
@@ -79,6 +95,10 @@ export interface MenuItem {
   brand?: string | null;
   /** the least the shop sells at once (for example 6 eggs) */
   min_qty?: number;
+  /** shops: no stock left */
+  sold_out?: boolean;
+  /** the most one order can take (shops: what is in stock) */
+  max_qty?: number | null;
   /** cakes, gifts: the customer can write a message (name on the cake) */
   custom?: { note_label: string; required: boolean; extra_charge: number } | null;
 }
@@ -89,6 +109,9 @@ export interface Quote {
   lines: QuoteLine[];
   subtotal: number;
   delivery_fee: number;
+  discount?: number;
+  /** the coupon that was typed: problem = why it does not work */
+  coupon?: { code: string; discount: number; problem: string | null } | null;
   total: number;
   distance_km: number;
   accepting_orders: boolean;
@@ -115,6 +138,8 @@ export interface WebsiteOrder {
   created_at: string;
   /** 'vendor' when the hotel or shop delivers this order itself */
   delivery_by?: 'sndmart' | 'vendor' | null;
+  fulfilment?: Fulfilment;
+  discount_amount?: number | null;
 }
 
 export interface CartLineInput { product_id: string; variant_id: string | null; quantity: number; custom_note?: string | null }
@@ -139,8 +164,11 @@ export async function getStorefrontMenu(storefrontId: string, previewToken?: str
   return (data as MenuCategory[] | null) ?? [];
 }
 
-export async function getWebsiteQuote(storefrontId: string, addressId: string | null, items: CartLineInput[]): Promise<Quote> {
-  const { data, error } = await supabase.rpc('get_website_quote', { p_storefront_id: storefrontId, p_address_id: addressId, p_items: items });
+/** Only what differs from a plain home delivery is sent. */
+const extras = (fulfilment?: Fulfilment, coupon?: string | null) => ({ ...(fulfilment === 'pickup' ? { p_fulfilment: 'pickup' } : {}), ...(coupon ? { p_coupon: coupon } : {}) });
+
+export async function getWebsiteQuote(storefrontId: string, addressId: string | null, items: CartLineInput[], fulfilment?: Fulfilment, coupon?: string | null): Promise<Quote> {
+  const { data, error } = await supabase.rpc('get_website_quote', { p_storefront_id: storefrontId, p_address_id: addressId, p_items: items, ...extras(fulfilment, coupon) });
   if (error) throw new Error(errorMessage(error, 'Could not work out the total.'));
   return data as Quote;
 }
@@ -148,10 +176,13 @@ export async function getWebsiteQuote(storefrontId: string, addressId: string | 
 /** Places the order; prices, delivery fee and total are worked out on the server. */
 export async function placeWebsiteOrder(p: {
   storefrontId: string;
-  addressId: string;
+  /** null when the customer collects the order */
+  addressId: string | null;
   paymentMethod: 'cash' | 'upi';
   items: CartLineInput[];
   notes?: string | null;
+  fulfilment?: Fulfilment;
+  coupon?: string | null;
 }): Promise<WebsiteOrder> {
   const { data, error } = await supabase.rpc('checkout_website_order', {
     p_storefront_id: p.storefrontId,
@@ -159,6 +190,7 @@ export async function placeWebsiteOrder(p: {
     p_payment_method: p.paymentMethod,
     p_items: p.items,
     p_notes: p.notes?.trim() || null,
+    ...extras(p.fulfilment, p.coupon),
   });
   if (error) throw new Error(errorMessage(error, 'Could not place the order.'));
   const row = (Array.isArray(data) ? data[0] : data) as WebsiteOrder | null;
@@ -166,7 +198,7 @@ export async function placeWebsiteOrder(p: {
   return row;
 }
 
-const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at,delivery_by';
+const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at,delivery_by,fulfilment,discount_amount';
 
 export async function getWebsiteOrder(orderId: string): Promise<(WebsiteOrder & { order_items: QuoteLine[] }) | null> {
   const { data, error } = await supabase

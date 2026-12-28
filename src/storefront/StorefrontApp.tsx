@@ -1,6 +1,6 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { Link, Route, Routes } from 'react-router-dom';
-import { ShoppingBag } from 'lucide-react';
+import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Home, ReceiptText, Search, ShoppingBag } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useSession } from '../store/session';
 import { CenterSpinner, ToastHost } from '../components/ui';
@@ -9,6 +9,7 @@ import { cartCount, useSfCart } from './cart';
 import { currentPreviewToken, slugFromKey } from './detect';
 import MenuPage from './MenuPage';
 import { buildTheme, type Theme } from './theme';
+import { trackVisit } from './track';
 import './storefront.css';
 
 const CheckoutPage = lazy(() => import('./CheckoutPage'));
@@ -39,6 +40,8 @@ export function useCanOrder(): boolean {
   const sf = useStorefront();
   return sf.accepting_orders && !sf.preview;
 }
+export const canPickup = (sf: Storefront) => sf.fulfilment?.pickup === true;
+export const canDeliver = (sf: Storefront) => sf.fulfilment?.delivery !== false;
 
 const FONTS: Record<WebsiteDesign['font'], { family: string; google?: string }> = {
   system: { family: 'inherit' },
@@ -119,6 +122,7 @@ function PoweredBySndmart() {
 export function SfHeader({ title, back }: { title?: string; back?: string }) {
   const sf = useStorefront();
   const count = useSfCart((s) => cartCount(s.lines));
+  const { pathname } = useLocation();
   return (
     <header className="sf-header">
       {back ? (
@@ -134,7 +138,7 @@ export function SfHeader({ title, back }: { title?: string; back?: string }) {
       <Link to="/orders" className="sf-link">
         My orders
       </Link>
-      {count > 0 && !sf.preview && (
+      {count > 0 && !sf.preview && !pathname.startsWith('/checkout') && (
         <Link to="/checkout" className="sf-cart" aria-label="Cart">
           <ShoppingBag size={18} />
           <span>{count}</span>
@@ -144,8 +148,51 @@ export function SfHeader({ title, back }: { title?: string; back?: string }) {
   );
 }
 
-export function SfPage({ children }: { children: ReactNode }) {
-  return <div className="sf-page">{children}</div>;
+export function SfPage({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  return <div className={`sf-page${wide ? ' sf-wide' : ''}`}>{children}</div>;
+}
+
+/** Phones: the four places a customer goes to, always under the thumb. Hidden on the checkout and on wide screens. */
+function BottomBar() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const sf = useStorefront();
+  const count = useSfCart((s) => cartCount(s.lines));
+  if (pathname.startsWith('/checkout') || pathname.startsWith('/poster')) return null;
+  const home = !pathname.startsWith('/order');
+  const go = (id: string | null) => {
+    const show = () => {
+      if (!id) return window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+      if (id === 'sf-menu') document.getElementById('sf-search')?.focus({ preventScroll: true });
+    };
+    if (home) return show();
+    navigate('/');
+    setTimeout(show, 350);
+  };
+  return (
+    <nav className="sf-tabs" aria-label="Main">
+      <button className={home ? 'on' : ''} onClick={() => go(null)}>
+        <Home size={21} />
+        <span>Home</span>
+      </button>
+      <button onClick={() => go('sf-menu')}>
+        <Search size={21} />
+        <span>{sf.kind === 'shop' ? 'Products' : 'Menu'}</span>
+      </button>
+      <button onClick={() => navigate('/checkout')}>
+        <span className="sf-tab-icon">
+          <ShoppingBag size={21} />
+          {count > 0 && <i>{count}</i>}
+        </span>
+        <span>Cart</span>
+      </button>
+      <button className={home ? '' : 'on'} onClick={() => navigate('/orders')}>
+        <ReceiptText size={21} />
+        <span>Orders</span>
+      </button>
+    </nav>
+  );
 }
 
 export default function StorefrontApp({ storefrontKey }: { storefrontKey: string }) {
@@ -177,6 +224,11 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
       robots.content = 'noindex';
       document.head.appendChild(robots);
     }
+  }, [sf]);
+
+  useEffect(() => {
+    // the poster page is opened by the vendor, the preview too: neither is a visitor
+    if (sf && !sf.preview && sf.status === 'live' && !window.location.pathname.startsWith('/poster')) trackVisit(sf.id);
   }, [sf]);
 
   useWebsiteFont(sf?.design?.font);
@@ -215,6 +267,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
             </Routes>
           </Suspense>
           {sf.badge_enabled && <PoweredBySndmart />}
+          <BottomBar />
           <ToastHost />
         </div>
       </PreviewContext.Provider>
