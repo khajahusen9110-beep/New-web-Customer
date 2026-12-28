@@ -18,6 +18,8 @@ import Branches from './Branches';
 import OfferFollow from './OfferFollow';
 import { hasKannada, useLang, type Translations } from './language';
 import { useCompare } from './compare';
+import { useTable } from './table';
+import TableBar from './TableBar';
 import './storefront.css';
 
 const CheckoutPage = lazy(() => import('./CheckoutPage'));
@@ -366,6 +368,11 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
     if (sf && !sf.preview && sf.status === 'live' && !window.location.pathname.startsWith('/poster')) trackVisit(sf.id);
   }, [sf]);
 
+  // scanned the QR on a table (after the visit above was counted: it reads the same link)
+  useEffect(() => {
+    if (sf && !sf.preview && sf.status === 'live') void useTable.getState().start(sf.id);
+  }, [sf]);
+
   // offers, ratings and the customer's own points and wishlist
   const isLoggedIn = useSession((s) => s.isLoggedIn);
   useEffect(() => {
@@ -409,6 +416,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
               Preview{sf.status === 'draft' ? ' (website not live yet)' : ''}: customers see this only after you tap Publish in the app. Ordering is off here.
             </div>
           )}
+          {!sf.preview && <TableBar storefrontId={sf.id} />}
           <Suspense fallback={<CenterSpinner />}>
             <Routes>
               <Route path="/checkout" element={<CheckoutPage />} />

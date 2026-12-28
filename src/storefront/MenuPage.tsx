@@ -11,6 +11,7 @@ import { useMenu } from './menuStore';
 import { FlashBanner, ReviewsBlock, RewardsNote } from './OffersUi';
 import { pickItems, readRecent } from './marketing';
 import { CartBar, canDeliver, canPickup, SfHeader, SfPage, usePreviewToken, useStorefront } from './StorefrontApp';
+import { useMyTable } from './table';
 
 /** "18:00:00" -> "6:00 PM" */
 function clock(t: string | null): string {
@@ -111,8 +112,12 @@ const tileColumns = (n: number) => (n <= 4 ? n : n <= 6 || n === 9 ? 3 : 4);
 
 const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
 
+/** Parts of the home page that make no sense to somebody who sits in the hotel. */
+const AT_HOME = new Set<SectionType>(['hero', 'highlights', 'steps', 'hours', 'map']);
+
 export default function MenuPage() {
   const sf = useStorefront();
+  const table = useMyTable();
   const design = sf.design;
   const labels = design.labels ?? {};
   const shop = sf.kind === 'shop';
@@ -180,7 +185,12 @@ export default function MenuPage() {
   const scrollToMenu = () => goTo('sf-menu');
   const tileStyle = design.look?.tiles ?? 'photo';
 
-  const infoChips = (
+  const infoChips = table ? (
+    <div className="sf-chips">
+      {table.counter && <span className="sf-chip">Pay at the counter</span>}
+      {table.upi && <span className="sf-chip">{table.counter ? 'or by UPI' : 'Pay by UPI'}</span>}
+    </div>
+  ) : (
     <div className="sf-chips">
       <span className="sf-chip">Direct rate</span>
       {delivers && <span className="sf-chip">{deliveryText}</span>}
@@ -449,7 +459,8 @@ export default function MenuPage() {
     }
   };
 
-  const visible = design.sections.filter((x) => x.visible);
+  // at a table people want the menu: the big banner and the "how to order" steps are for visitors at home
+  const visible = design.sections.filter((x) => x.visible && !(table && AT_HOME.has(x.type)));
   // full-width parts sit outside the page column
   const wide = new Set<SectionType>(['announcement', 'hero']);
   const leading: SectionType[] = [];

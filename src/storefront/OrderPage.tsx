@@ -13,8 +13,10 @@ import { ReviewForm } from './OffersUi';
 import { canAskReturn, getReturn, refundText, requestReturn, RETURN_STATUS, type ReturnKind, type ReturnRequest } from './business';
 import { useExtras } from './marketing';
 
-/** What each order status means to the customer. who = "hotel" or "shop"; own = the seller delivers it itself. */
-function stepText(status: string, who: string, own: boolean, pickup: boolean): string {
+/** What each order status means to the customer. who = "hotel" or "shop"; own = the seller delivers it itself; table = ordered at a table. */
+function stepText(status: string, who: string, own: boolean, pickup: boolean, table: boolean): string {
+  if (table && status === 'ready') return 'Ready! It comes to your table now';
+  if (table && status === 'delivered') return 'Served. Thank you!';
   switch (status) {
     case 'pending': return `Waiting for the ${who} to accept`;
     case 'confirmed': return `Accepted by the ${who}`;
@@ -121,7 +123,7 @@ export default function OrderPage() {
     const load = () =>
       getWebsiteOrder(id)
         .then(async (o) => {
-          const code = o?.delivery_by === 'vendor' && ['confirmed', 'preparing', 'ready', 'out_for_delivery'].includes(o.status) ? await getOwnDeliveryOtp(id) : null;
+          const code = o?.delivery_by === 'vendor' && !o.table_name && ['confirmed', 'preparing', 'ready', 'out_for_delivery'].includes(o.status) ? await getOwnDeliveryOtp(id) : null;
           if (alive) {
             setOrder(o);
             setOtp(code);
@@ -150,6 +152,7 @@ export default function OrderPage() {
   }
 
   const pickup = order?.fulfilment === 'pickup';
+  const table = order?.table_name ?? null;
   const unpaid = !!order && order.payment_method === 'upi' && order.payment_status !== 'paid' && ['pending', 'confirmed'].includes(order.status);
 
   return (
@@ -165,7 +168,12 @@ export default function OrderPage() {
         ) : (
           <div className="sf-card">
             <h3>Order #{order.order_number}</h3>
-            <p className="sf-status">{stepText(order.status, who, order.delivery_by === 'vendor', pickup)}</p>
+            <p className="sf-status">{stepText(order.status, who, order.delivery_by === 'vendor', pickup, !!table)}</p>
+            {table && (
+              <p className="sf-tight">
+                For <b>{table}</b>
+              </p>
+            )}
             {order.scheduled_for && !['delivered', 'cancelled', 'rejected'].includes(order.status) && (
               <p className="sf-tight">
                 {pickup ? 'Ready for you' : 'Booked for'} <b>{bookedLabel(order.scheduled_for)}</b>
@@ -178,7 +186,7 @@ export default function OrderPage() {
                 <span className="sf-small sf-muted">{pickup ? `Tell this code at the ${who} when you take your order. Do not share it before.` : `Give this code to the ${who}'s delivery person when you get your order. Do not share it before.`}</span>
               </div>
             )}
-            {pickup && !['delivered', 'cancelled', 'rejected'].includes(order.status) && (
+            {pickup && !table && !['delivered', 'cancelled', 'rejected'].includes(order.status) && (
               <p className="sf-tight">
                 Collect from <b>{sf.vendor.name}</b>
                 {sf.vendor.address ? `, ${sf.vendor.address}` : ''}
@@ -208,10 +216,12 @@ export default function OrderPage() {
                 <span>− {rupees(order.discount_amount, 2)}</span>
               </div>
             )}
-            <div className="sf-line">
-              <span>{pickup ? 'Pickup' : 'Delivery'}</span>
-              <span>{order.delivery_fee > 0 ? rupees(order.delivery_fee, 2) : 'Free'}</span>
-            </div>
+            {!table && (
+              <div className="sf-line">
+                <span>{pickup ? 'Pickup' : 'Delivery'}</span>
+                <span>{order.delivery_fee > 0 ? rupees(order.delivery_fee, 2) : 'Free'}</span>
+              </div>
+            )}
             <div className="sf-line">
               <b>Total</b>
               <b>{rupees(order.advance_total ?? order.total_amount, 2)}</b>
@@ -224,12 +234,12 @@ export default function OrderPage() {
             {order.status === 'delivered' && <ReturnBox order={order} />}
             {order.status === 'delivered' && Date.now() - Date.parse(order.created_at) < 30 * 86_400_000 && <RateOrder order={order} />}
             <p className="sf-muted sf-small">
-              {indiaTime(order.created_at)} • {order.payment_method === 'cash' ? (pickup ? `Cash at the ${who}` : 'Cash on delivery') : 'UPI'}
+              {indiaTime(order.created_at)} • {order.payment_method === 'cash' ? (table ? 'Pay at the counter' : pickup ? `Cash at the ${who}` : 'Cash on delivery') : 'UPI'}
             </p>
           </div>
         )}
         <Link to="/" className="sf-link-btn">
-          {who === 'shop' ? 'Back to the shop' : 'Back to the menu'}
+          {table && order?.status !== 'delivered' ? 'Order something more' : who === 'shop' ? 'Back to the shop' : 'Back to the menu'}
         </Link>
       </SfPage>
     </>

@@ -11,6 +11,8 @@ import { linesFromMenu } from './handoff';
 import { PointsLink } from './OffersUi';
 import SfLogin from './SfLogin';
 import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
+import { useMyTable } from './table';
+import { tableBill } from './tableInfo';
 
 export default function MyOrdersPage() {
   const sf = useStorefront();
@@ -19,6 +21,8 @@ export default function MyOrdersPage() {
   const [orders, setOrders] = useState<WebsiteOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const table = useMyTable();
+  const bill = table && orders ? tableBill(orders, table.name, Date.now()) : null;
   const [again, setAgain] = useState<string | null>(null);
   // the same items again, at today's prices; what is gone is left out
   const orderAgain = async (o: WebsiteOrder) => {
@@ -57,6 +61,21 @@ export default function MyOrdersPage() {
           <p className="sf-muted">No orders from this website yet.</p>
         ) : (
           <>
+          {table && bill && bill.count > 0 && (
+            <div className="sf-card">
+              <h3>Your bill at {table.name}</h3>
+              <div className="sf-line">
+                <b>To pay at the counter</b>
+                <b>{rupees(bill.due, 2)}</b>
+              </div>
+              {bill.paid > 0 && (
+                <div className="sf-line">
+                  <span>Already paid by UPI</span>
+                  <span>{rupees(bill.paid, 2)}</span>
+                </div>
+              )}
+            </div>
+          )}
           <PointsLink />
           {orders.map((o) => (
             <div key={o.id}>
@@ -64,12 +83,12 @@ export default function MyOrdersPage() {
               <span>
                 <b>#{o.order_number}</b>
                 <br />
-                <span className="sf-muted sf-small">{indiaTime(o.created_at)}</span>
+                <span className="sf-muted sf-small">{o.table_name ? `${o.table_name} • ` : ''}{indiaTime(o.created_at)}</span>
               </span>
               <span>
                 {rupees(o.advance_total ?? o.total_amount, 2)}
                 <br />
-                <span className="sf-muted sf-small">{o.fulfilment === 'pickup' && o.status === 'delivered' ? 'collected' : o.status.replace(/_/g, ' ')}</span>
+                <span className="sf-muted sf-small">{o.table_name && o.status === 'delivered' ? 'served' : o.fulfilment === 'pickup' && o.status === 'delivered' ? 'collected' : o.status.replace(/_/g, ' ')}</span>
               </span>
             </Link>
             {['delivered', 'cancelled', 'rejected'].includes(o.status) && sf.accepting_orders && (

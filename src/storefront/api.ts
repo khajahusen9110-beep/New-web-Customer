@@ -168,6 +168,8 @@ export interface WebsiteOrder {
   /** 'vendor' when the hotel or shop delivers this order itself */
   delivery_by?: 'sndmart' | 'vendor' | null;
   fulfilment?: Fulfilment;
+  /** "Table 5": ordered at a table of the hotel */
+  table_name?: string | null;
   discount_amount?: number | null;
   /** the day and time the customer booked */
   scheduled_for?: string | null;
@@ -202,9 +204,10 @@ const extras = (fulfilment?: Fulfilment, coupon?: string | null, money?: Money) 
   ...(coupon ? { p_coupon: coupon } : {}),
   ...(money?.usePoints ? { p_use_points: true } : {}),
   ...(money?.referral ? { p_referral: money.referral } : {}),
+  ...(money?.table ? { p_table: money.table } : {}),
 });
-/** points and a friend's code (both are left out when not used, so an older server still answers) */
-export interface Money { usePoints?: boolean; referral?: string | null }
+/** points, a friend's code and the table's code (all left out when not used, so an older server still answers) */
+export interface Money { usePoints?: boolean; referral?: string | null; table?: string | null }
 
 export async function getWebsiteQuote(storefrontId: string, addressId: string | null, items: CartLineInput[], fulfilment?: Fulfilment, coupon?: string | null, money?: Money): Promise<Quote> {
   const { data, error } = await supabase.rpc('get_website_quote', { p_storefront_id: storefrontId, p_address_id: addressId, p_items: items, ...extras(fulfilment, coupon, money) });
@@ -226,6 +229,8 @@ export async function placeWebsiteOrder(p: {
   scheduledFor?: string | null;
   usePoints?: boolean;
   referral?: string | null;
+  /** the code of the table the customer sits at */
+  table?: string | null;
 }): Promise<WebsiteOrder> {
   const { data, error } = await supabase.rpc('checkout_website_order', {
     p_storefront_id: p.storefrontId,
@@ -233,7 +238,7 @@ export async function placeWebsiteOrder(p: {
     p_payment_method: p.paymentMethod,
     p_items: p.items,
     p_notes: p.notes?.trim() || null,
-    ...extras(p.fulfilment, p.coupon, { usePoints: p.usePoints, referral: p.referral }),
+    ...extras(p.fulfilment, p.coupon, { usePoints: p.usePoints, referral: p.referral, table: p.table }),
     ...(p.scheduledFor ? { p_scheduled_for: p.scheduledFor } : {}),
   });
   if (error) throw new Error(errorMessage(error, 'Could not place the order.'));
@@ -242,7 +247,7 @@ export async function placeWebsiteOrder(p: {
   return row;
 }
 
-const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at,delivery_by,fulfilment,discount_amount,scheduled_for,delivered_at';
+const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at,delivery_by,fulfilment,table_name,discount_amount,scheduled_for,delivered_at';
 
 export async function getWebsiteOrder(orderId: string): Promise<(WebsiteOrder & { order_items: QuoteLine[] }) | null> {
   const { data, error } = await supabase

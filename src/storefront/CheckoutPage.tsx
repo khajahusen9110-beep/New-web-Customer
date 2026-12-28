@@ -17,6 +17,7 @@ import { offerText } from './MenuPage';
 import { canDeliver, canPickup, deliveredByText, sellerWord, SfHeader, SfPage, useStorefront } from './StorefrontApp';
 import { trackStep } from './track';
 import { useExtras } from './marketing';
+import { useMyTable, useTable } from './table';
 
 /** Message and photo of an item that is made for the customer (a cake, a mug, a card). */
 function Personal({ line, userId }: { line: SfCartLine; userId: string | null }) {
@@ -76,7 +77,17 @@ export default function CheckoutPage() {
   const quoteWait = useRef(0);
   const [payment, setPayment] = useState<'upi' | 'cash'>(sf.rules.upi ? 'upi' : 'cash');
   const [fulfilment, setFulfilment] = useState<Fulfilment>(canDeliver(sf) ? 'delivery' : 'pickup');
-  const pickup = fulfilment === 'pickup';
+  // at a table: no address, no delivery, no booking
+  const table = useMyTable();
+  const tableCode = useTable((s) => (s.table?.on ? s.code : null));
+  const pickup = fulfilment === 'pickup' || !!table;
+  const upiOk = table ? table.upi : sf.rules.upi;
+  const cashOk = table ? table.counter : sf.rules.cash;
+  const counterFirst = table?.counter;
+  // most people at a table pay when they leave
+  useEffect(() => {
+    if (counterFirst !== undefined) setPayment(counterFirst ? 'cash' : 'upi');
+  }, [counterFirst]);
   const coupon = useSfCart((s) => s.coupon);
   const setCoupon = useSfCart((s) => s.setCoupon);
   const [typed, setTyped] = useState(coupon);
@@ -106,7 +117,7 @@ export default function CheckoutPage() {
   const [later, setLater] = useState(false);
   const [dayKey, setDayKey] = useState('');
   const [slot, setSlot] = useState('');
-  const booking = lead > 0 || (later && !!sf.fulfilment?.schedule);
+  const booking = !table && (lead > 0 || (later && !!sf.fulfilment?.schedule));
   const days = useMemo(() => bookingDays(sf.rules.open_time ?? sf.vendor.opening_time, sf.rules.close_time ?? sf.vendor.closing_time, lead), [sf, lead]);
   const day = days.find((d) => d.key === dayKey) ?? days[0];
   const time = booking && day?.slots.some((x) => x.iso === slot) ? slot : null;
@@ -138,7 +149,7 @@ export default function CheckoutPage() {
     // a short wait, so that writing a message does not ask for the total at every letter
     const wait = setTimeout(
       () =>
-        getWebsiteQuote(sf.id, pickup ? null : addressId, items, fulfilment, referral ? null : coupon, { usePoints, referral })
+        getWebsiteQuote(sf.id, pickup ? null : addressId, items, fulfilment, referral ? null : coupon, { usePoints, referral, table: tableCode })
           .then((q) => alive && setQuote(q))
           .catch((e: Error) => alive && (setQuote(null), setQuoteError(e.message))),
       quoteWait.current,
@@ -148,13 +159,13 @@ export default function CheckoutPage() {
       alive = false;
       clearTimeout(wait);
     };
-  }, [isLoggedIn, sf.id, addressId, items, fulfilment, pickup, coupon, usePoints, referral]);
+  }, [isLoggedIn, sf.id, addressId, items, fulfilment, pickup, coupon, usePoints, referral, tableCode]);
 
   // Cash on Delivery can need an advance paid online (same city rule as the Sndmart app): show it before the order is placed.
   const [codAdvance, setCodAdvance] = useState({ advance: 0, rest: 0 });
   useEffect(() => {
     const total = quote?.total ?? 0;
-    if (payment !== 'cash' || total <= 1 || !sf.vendor.city_id) {
+    if (payment !== 'cash' || tableCode || total <= 1 || !sf.vendor.city_id) {
       setCodAdvance({ advance: 0, rest: 0 });
       return;
     }
@@ -163,7 +174,7 @@ export default function CheckoutPage() {
     return () => {
       alive = false;
     };
-  }, [payment, quote?.total, sf.vendor.city_id]);
+  }, [payment, quote?.total, sf.vendor.city_id, tableCode]);
 
   async function place() {
     if (!pickup && !addressId) return setError('Please add a delivery address.');
@@ -175,7 +186,7 @@ export default function CheckoutPage() {
       const order = await placeWebsiteOrder({
         storefrontId: sf.id, addressId: pickup ? null : addressId, paymentMethod: payment, items, notes, fulfilment,
         coupon: !okReferral && quote?.coupon && !quote.coupon.problem ? coupon : null, scheduledFor: time,
-        usePoints: usePoints && (quote?.points?.used ?? 0) > 0, referral: okReferral ? referral : null,
+        usePoints: usePoints && (quote?.points?.used ?? 0) > 0, referral: okReferral ? referral : null, table: tableCode,
       });
       clearCart();
       // UPI orders, and cash orders that need an advance paid online, are paid now.
@@ -244,7 +255,7 @@ export default function CheckoutPage() {
           <SfLogin onDone={() => undefined} />
         ) : (
           <>
-            {canPickup(sf) && canDeliver(sf) && (
+            {!table && canPickup(sf) && canDeliver(sf) && (
               <div className="sf-seg" role="group" aria-label="Delivery or pickup">
                 <button className={pickup ? '' : 'on'} aria-pressed={!pickup} onClick={() => setFulfilment('delivery')}>
                   Home delivery
@@ -254,7 +265,12 @@ export default function CheckoutPage() {
                 </button>
               </div>
             )}
-            {pickup ? (
+            {table ? (
+              <div className="sf-card">
+                <h3>{table.name}</h3>
+                <p className="sf-tight">We bring your order to this table. You can order again as often as you like.</p>
+              </div>
+            ) : pickup ? (
               <div className="sf-card">
                 <h3>Collect from</h3>
                 <p className="sf-tight">
@@ -290,7 +306,7 @@ export default function CheckoutPage() {
             </div>
             )}
 
-            {(lead > 0 || sf.fulfilment?.schedule) && (
+            {!table && (lead > 0 || sf.fulfilment?.schedule) && (
               <div className="sf-card">
                 <h3>{pickup ? 'When will you collect it?' : 'When do you need it?'}</h3>
                 {lead > 0 ? (
@@ -330,14 +346,14 @@ export default function CheckoutPage() {
 
             <div className="sf-card">
               <h3>Payment</h3>
-              {sf.rules.upi && (
+              {upiOk && (
                 <label className="sf-radio">
                   <input type="radio" name="pay" checked={payment === 'upi'} onChange={() => setPayment('upi')} /> <span>UPI (pay now)</span>
                 </label>
               )}
-              {sf.rules.cash && (
+              {cashOk && (
                 <label className="sf-radio">
-                  <input type="radio" name="pay" checked={payment === 'cash'} onChange={() => setPayment('cash')} /> <span>{pickup ? `Cash at the ${sellerWord(sf)}` : 'Cash on delivery'}</span>
+                  <input type="radio" name="pay" checked={payment === 'cash'} onChange={() => setPayment('cash')} /> <span>{table ? 'Pay at the counter when you leave' : pickup ? `Cash at the ${sellerWord(sf)}` : 'Cash on delivery'}</span>
                 </label>
               )}
               {payment === 'cash' && codAdvance.advance > 0 && (
@@ -442,7 +458,7 @@ export default function CheckoutPage() {
               {!!quote?.referral?.discount && <BillRow label={`Friend's code ${quote.referral.code}`} value={`− ${rupees(quote.referral.discount, 2)}`} accent />}
               {!!quote?.points?.value && <BillRow label={`${quote.points.used} points`} value={`− ${rupees(quote.points.value, 2)}`} accent />}
               {!!quote?.discount && quote.offer_discount == null && <BillRow label={`Coupon ${quote.coupon?.code ?? ''}`} value={`− ${rupees(quote.discount, 2)}`} accent />}
-              <BillRow label={pickup ? 'Pickup' : 'Delivery'} value={quote ? (quote.delivery_fee > 0 ? rupees(quote.delivery_fee, 2) : 'Free') : '…'} />
+              {!table && <BillRow label={pickup ? 'Pickup' : 'Delivery'} value={quote ? (quote.delivery_fee > 0 ? rupees(quote.delivery_fee, 2) : 'Free') : '…'} />}
               <BillRow label="To pay" value={quote ? rupees(quote.total, 2) : '…'} bold />
               {quote && quote.lines.some((ql) => (() => { const l = lines.find((x) => x.productId === ql.product_id && (x.variantId ?? null) === (ql.variant_id ?? null)); return !l || linePrice(l) !== ql.unit_price; })()) && (
                 <p className="sf-muted sf-small">Some rates changed since you added them; the total above has today's rates.</p>
@@ -460,7 +476,7 @@ export default function CheckoutPage() {
                       ? `Pay ${rupees(codAdvance.advance, 2)} advance & place order`
                       : `Place order • ${rupees(quote.total, 2)}`)}
               </button>
-              <p className="sf-muted sf-small">{pickup ? `You collect this order at ${sf.vendor.name}.` : deliveredByText(sf)}</p>
+              <p className="sf-muted sf-small">{table ? `We bring it to ${table.name}.` : pickup ? `You collect this order at ${sf.vendor.name}.` : deliveredByText(sf)}</p>
             </div>
           </>
         )}
