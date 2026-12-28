@@ -170,6 +170,9 @@ export interface WebsiteOrder {
   fulfilment?: Fulfilment;
   /** "Table 5": ordered at a table of the hotel */
   table_name?: string | null;
+  /** 'waiting' = the staff look at the table before this order is cooked; 'fake' = they found nobody there */
+  table_check?: string | null;
+  table_served_at?: string | null;
   discount_amount?: number | null;
   /** the day and time the customer booked */
   scheduled_for?: string | null;
@@ -248,27 +251,30 @@ export async function placeWebsiteOrder(p: {
 }
 
 const ORDER_COLS = 'id,customer_id,order_number,status,payment_method,payment_status,total_amount,subtotal,delivery_fee,advance_state,advance_total,created_at,delivery_by,fulfilment,table_name,discount_amount,scheduled_for,delivered_at';
+/** false once the server said that it does not know the guest check at the tables */
+let knowsCheck = true;
+/** The orders with their guest check; a server without it is asked again without these columns. */
+async function withCheck<T extends { error: { code?: string; message?: string } | null }>(run: (cols: string) => PromiseLike<T>): Promise<T> {
+  const r = await run(knowsCheck ? `${ORDER_COLS},table_check,table_served_at` : ORDER_COLS);
+  if (!knowsCheck || !r.error || !/table_check|table_served_at/.test(r.error.message ?? '')) return r;
+  knowsCheck = false;
+  return run(ORDER_COLS);
+}
 
 export async function getWebsiteOrder(orderId: string): Promise<(WebsiteOrder & { order_items: QuoteLine[] }) | null> {
-  const { data, error } = await supabase
-    .from('orders')
-    .select(`${ORDER_COLS},order_items(product_id,variant_id,product_name,variant_label,quantity,unit_price)`)
-    .eq('id', orderId)
-    .maybeSingle();
+  const { data, error } = await withCheck((cols) =>
+    supabase.from('orders').select(`${cols},order_items(product_id,variant_id,product_name,variant_label,quantity,unit_price)`).eq('id', orderId).maybeSingle(),
+  );
   if (error) throw new Error(errorMessage(error, 'Could not load the order.'));
-  return (data as (WebsiteOrder & { order_items: QuoteLine[] }) | null) ?? null;
+  return (data as unknown as (WebsiteOrder & { order_items: QuoteLine[] }) | null) ?? null;
 }
 
 /** This customer's orders from this website, newest first. */
 export async function getMyWebsiteOrders(storefrontId: string, customerId: string): Promise<WebsiteOrder[]> {
   // Filter by customer as well: a signed-in hotel owner or admin can read other people's orders, which are not "mine".
-  const { data, error } = await supabase
-    .from('orders')
-    .select(ORDER_COLS)
-    .eq('storefront_id', storefrontId)
-    .eq('customer_id', customerId)
-    .order('created_at', { ascending: false })
-    .limit(20);
+  const { data, error } = await withCheck((cols) =>
+    supabase.from('orders').select(cols).eq('storefront_id', storefrontId).eq('customer_id', customerId).order('created_at', { ascending: false }).limit(20),
+  );
   if (error) throw new Error(errorMessage(error, 'Could not load your orders.'));
-  return (data as WebsiteOrder[] | null) ?? [];
+  return (data as unknown as WebsiteOrder[] | null) ?? [];
 }

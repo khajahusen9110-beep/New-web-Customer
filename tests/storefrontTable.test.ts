@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readVisit, tableBill, tableCodeFrom, tableLink, tablesFromHash, VISIT_MS } from '../src/storefront/tableInfo.ts';
+import { gateLine, readVisit, tableBill, tableCodeFrom, tableLink, tablesFromHash, VISIT_MS } from '../src/storefront/tableInfo.ts';
 
 const CODE = '0a1b2c3d4e5f', SF = 'site-1', NOW = Date.parse('2026-12-28T12:00:00Z');
 
@@ -35,4 +35,13 @@ test('table: the tables to print come from the link', () => {
   assert.deepEqual(tablesFromHash('#tables=%'), []);
   assert.deepEqual(tablesFromHash('#cart=[]'), []);
   assert.equal(tablesFromHash(hash(Array.from({ length: 150 }, () => ['T', CODE]))).length, 100);
+});
+test('table: what happens with an order that is paid later', () => {
+  const t = (x: object) => ({ name: 'Table 1', on: true, problem: null, upi: true, counter: true, calls: [], ...x }) as never;
+  assert.equal(gateLine(t({})), null, 'a server that checks nobody');
+  assert.equal(gateLine(t({ gate: 'go' }))?.good, true);
+  assert.match(gateLine(t({ gate: 'staff', why: 'first', locate: true }))!.text, /^You are in the hotel/);
+  assert.match(gateLine(t({ gate: 'staff', why: 'first', locate: false }))!.text, /^The staff look/);
+  assert.match(gateLine(t({ gate: 'staff', why: 'unknown', locate: true }))!.text, /^The staff look/);
+  assert.deepEqual(gateLine(t({ gate: 'refuse', gate_text: 'Your phone is about 6 km away from here.' })), { text: 'Your phone is about 6 km away from here.', good: false });
 });

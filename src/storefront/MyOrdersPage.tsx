@@ -88,7 +88,7 @@ export default function MyOrdersPage() {
               <span>
                 {rupees(o.advance_total ?? o.total_amount, 2)}
                 <br />
-                <span className="sf-muted sf-small">{o.table_name && o.status === 'delivered' ? 'served' : o.fulfilment === 'pickup' && o.status === 'delivered' ? 'collected' : o.status.replace(/_/g, ' ')}</span>
+                <span className="sf-muted sf-small">{o.table_check === 'waiting' && o.status === 'pending' ? 'the staff come to your table' : o.table_name && o.status === 'delivered' ? 'served' : o.fulfilment === 'pickup' && o.status === 'delivered' ? 'collected' : o.status.replace(/_/g, ' ')}</span>
               </span>
             </Link>
             {['delivered', 'cancelled', 'rejected'].includes(o.status) && sf.accepting_orders && (

@@ -12,9 +12,14 @@ import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
 import { ReviewForm } from './OffersUi';
 import { canAskReturn, getReturn, refundText, requestReturn, RETURN_STATUS, type ReturnKind, type ReturnRequest } from './business';
 import { useExtras } from './marketing';
+import { useTable } from './table';
+import TableCode from './TableCode';
 
 /** What each order status means to the customer. who = "hotel" or "shop"; own = the seller delivers it itself; table = ordered at a table. */
-function stepText(status: string, who: string, own: boolean, pickup: boolean, table: boolean): string {
+function stepText(status: string, who: string, own: boolean, pickup: boolean, table: boolean, check?: string | null, served?: boolean): string {
+  if (table && status === 'pending' && check === 'waiting') return 'The staff come to your table first';
+  if (table && status === 'rejected' && check === 'fake') return 'Cancelled: the staff found nobody at the table';
+  if (table && status === 'ready' && served) return 'Served. Enjoy your meal!';
   if (table && status === 'ready') return 'Ready! It comes to your table now';
   if (table && status === 'delivered') return 'Served. Thank you!';
   switch (status) {
@@ -117,6 +122,8 @@ export default function OrderPage() {
   const [reload, setReload] = useState(0);
   const [otp, setOtp] = useState<string | null>(null);
   const { userPhone, userEmail } = useSession();
+  const tableCode = useTable((s) => s.code);
+  const waiting = order?.status === 'pending' && order.table_check === 'waiting';
 
   useEffect(() => {
     let alive = true;
@@ -131,12 +138,13 @@ export default function OrderPage() {
         })
         .catch((e: Error) => alive && setError(e.message));
     load();
-    const t = setInterval(load, 15_000);
+    // somebody walks to the table now: the answer comes soon
+    const t = setInterval(load, waiting ? 5_000 : 15_000);
     return () => {
       alive = false;
       clearInterval(t);
     };
-  }, [id, reload]);
+  }, [id, reload, waiting]);
 
   async function pay(o: WebsiteOrder) {
     setPaying('Opening UPI payment…');
@@ -168,12 +176,19 @@ export default function OrderPage() {
         ) : (
           <div className="sf-card">
             <h3>Order #{order.order_number}</h3>
-            <p className="sf-status">{stepText(order.status, who, order.delivery_by === 'vendor', pickup, !!table)}</p>
+            <p className="sf-status">{stepText(order.status, who, order.delivery_by === 'vendor', pickup, !!table, order.table_check, !!order.table_served_at)}</p>
             {table && (
               <p className="sf-tight">
                 For <b>{table}</b>
               </p>
             )}
+            {waiting && (
+              <div className="sf-gate" role="status">
+                <p className="sf-tight">They look at your table once, then your order is cooked. Your next orders go to the kitchen at once.</p>
+                {tableCode && <TableCode storefrontId={sf.id} onOk={() => setReload((n) => n + 1)} />}
+              </div>
+            )}
+            {order.status === 'rejected' && order.table_check === 'fake' && <p className="sf-tight">If you sit at {table}, please talk to the staff and order again with the table code.</p>}
             {order.scheduled_for && !['delivered', 'cancelled', 'rejected'].includes(order.status) && (
               <p className="sf-tight">
                 {pickup ? 'Ready for you' : 'Booked for'} <b>{bookedLabel(order.scheduled_for)}</b>
@@ -234,7 +249,7 @@ export default function OrderPage() {
             {order.status === 'delivered' && <ReturnBox order={order} />}
             {order.status === 'delivered' && Date.now() - Date.parse(order.created_at) < 30 * 86_400_000 && <RateOrder order={order} />}
             <p className="sf-muted sf-small">
-              {indiaTime(order.created_at)} • {order.payment_method === 'cash' ? (table ? 'Pay at the counter' : pickup ? `Cash at the ${who}` : 'Cash on delivery') : 'UPI'}
+              {indiaTime(order.created_at)} • {order.payment_method === 'cash' ? (table ? 'Pay in the hotel' : pickup ? `Cash at the ${who}` : 'Cash on delivery') : 'UPI'}
             </p>
           </div>
         )}

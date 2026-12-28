@@ -535,6 +535,12 @@
 .sf-table-calls button:disabled { opacity: 0.8; cursor: default; }
 .sf-table-leave { flex: none; font: inherit; font-size: 12px; background: none; border: 0; color: inherit; text-decoration: underline; padding: 8px 0; cursor: pointer; }
 .sf-table-off { text-align: center; font-weight: 700; font-size: 14px; }
+.sf-gate { margin-top: 8px; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--sf-primary) 8%, var(--sf-surface)); font-size: 14px; }
+.sf-gate-no { background: color-mix(in srgb, #ef4444 12%, var(--sf-surface)); border-left: 4px solid #ef4444; }
+.sf-gate .sf-link-btn { display: block; padding: 8px 0 0; }
+.sf-pin { margin-top: 10px; }
+.sf-pin label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+.sf-pin .sf-input { letter-spacing: 4px; font-weight: 700; }
 .sf-qr-page { max-width: 820px; margin: 0 auto; padding: 16px; background: #fff; color: #111827; }
 .sf-qr-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .sf-qr-top .sf-btn { width: auto; margin: 0; padding: 12px 24px; }

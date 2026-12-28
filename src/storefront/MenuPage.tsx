@@ -187,7 +187,7 @@ export default function MenuPage() {
 
   const infoChips = table ? (
     <div className="sf-chips">
-      {table.counter && <span className="sf-chip">Pay at the counter</span>}
+      {table.counter && <span className="sf-chip">{(table.desk ?? true) ? 'Pay at the counter' : 'Pay the waiter'}</span>}
       {table.upi && <span className="sf-chip">{table.counter ? 'or by UPI' : 'Pay by UPI'}</span>}
     </div>
   ) : (

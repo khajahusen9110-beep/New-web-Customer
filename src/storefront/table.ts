@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { supabase } from '../lib/supabase';
 import { errorMessage } from '../lib/utils';
-import { readVisit, tableCodeFrom, type TableInfo } from './tableInfo';
+import { findSpot, phoneSigns } from './spot';
+import { readVisit, tableCodeFrom, type CallKind, type TableInfo } from './tableInfo';
 
 // Which table this phone is at. The code is kept on the phone for a few hours, so a reload or a second round needs no new scan.
 const KEY = 'sf-table';
@@ -16,7 +17,9 @@ interface TableState {
   /** reads the link (a fresh scan) or the saved visit, and asks the server */
   start: (storefrontId: string) => Promise<void>;
   refresh: (storefrontId: string) => Promise<void>;
-  call: (storefrontId: string, kind: 'waiter' | 'bill') => Promise<void>;
+  call: (storefrontId: string, kind: CallKind) => Promise<void>;
+  /** Before an order that is paid later: asks the phone where it is and tells the server. With a table code: opens the session. */
+  checkin: (storefrontId: string, how: { pay?: 'waiter' | 'counter'; pin?: string; code?: string | null }) => Promise<TableInfo | null>;
   leave: () => void;
 }
 
@@ -24,6 +27,14 @@ async function load(storefrontId: string, code: string): Promise<TableInfo | nul
   const { data, error } = await supabase.rpc('get_storefront_table', { p_storefront_id: storefrontId, p_code: code });
   if (error) throw new Error(errorMessage(error, 'Could not open this table. Please scan the QR code again.'));
   return (data as TableInfo | null) ?? null;
+}
+
+/** The staff moved this guest: from now on the phone belongs to the new table. */
+function follow(storefrontId: string, code: string, t: TableInfo): string {
+  if (!t.code || t.code === code) return code;
+  const v = readVisit(read(), storefrontId, Date.now());
+  if (v) write(JSON.stringify({ ...v, code: t.code }));
+  return t.code;
 }
 
 export const useTable = create<TableState>()((set, get) => ({
@@ -51,7 +62,7 @@ export const useTable = create<TableState>()((set, get) => ({
         return set({ code: null, table: null, problem: scanned ? t?.problem ?? dead : null });
       }
       if (scanned) write(JSON.stringify({ storefrontId, code, at: Date.now() }));
-      set({ code, table: t, problem: null });
+      set({ code: follow(storefrontId, code, t), table: t, problem: null });
     } catch (e) {
       if (scanned) set({ problem: (e as Error).message });
     }
@@ -60,12 +71,25 @@ export const useTable = create<TableState>()((set, get) => ({
     const code = get().code;
     if (!code) return;
     const t = await load(storefrontId, code).catch(() => undefined);
-    if (t && get().code === code) set({ table: t });
+    if (t && get().code === code) set({ code: follow(storefrontId, code, t), table: t });
   },
   call: async (storefrontId, kind) => {
     const { data, error } = await supabase.rpc('storefront_table_call', { p_storefront_id: storefrontId, p_code: get().code, p_kind: kind });
     if (error) throw new Error(errorMessage(error, 'Could not call. Please talk to the staff.'));
     if (data) set({ table: data as TableInfo });
+  },
+  checkin: async (storefrontId, { pay, pin, code }) => {
+    const mine = get().code;
+    const at = code ?? mine;
+    const known = get().table;
+    // a server that does not check guests yet
+    if (!at || (known && known.gate === undefined)) return known;
+    const spot = pin || !known?.locate ? {} : await findSpot();
+    const { data, error } = await supabase.rpc('storefront_table_checkin', { p_storefront_id: storefrontId, p_code: at, p_seen: { ...phoneSigns(), ...spot, ...(pay ? { pay } : {}) }, p_pin: pin ?? null });
+    if (error) throw new Error(errorMessage(error, 'Could not check this table. Please try again.'));
+    const t = data as TableInfo;
+    if (mine && at === mine) set({ code: follow(storefrontId, mine, t), table: t });
+    return t;
   },
   leave: () => {
     write(null);

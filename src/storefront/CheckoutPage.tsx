@@ -18,6 +18,8 @@ import { canDeliver, canPickup, deliveredByText, sellerWord, SfHeader, SfPage, u
 import { trackStep } from './track';
 import { useExtras } from './marketing';
 import { useMyTable, useTable } from './table';
+import { gateLine } from './tableInfo';
+import TableCode from './TableCode';
 
 /** Message and photo of an item that is made for the customer (a cake, a mug, a card). */
 function Personal({ line, userId }: { line: SfCartLine; userId: string | null }) {
@@ -84,6 +86,27 @@ export default function CheckoutPage() {
   const upiOk = table ? table.upi : sf.rules.upi;
   const cashOk = table ? table.counter : sf.rules.cash;
   const counterFirst = table?.counter;
+  // paid later: at the counter or to the waiter (an older server knows only the counter)
+  const desk = table ? table.desk ?? table.counter : false;
+  const [payAt, setPayAt] = useState<'counter' | 'waiter'>('counter');
+  const payTo = desk && (payAt === 'counter' || !table?.waiter) ? 'counter' : 'waiter';
+  const checkin = useTable((s) => s.checkin);
+  // where is this phone? Asked when the page opens, and again when the order is placed
+  const [looking, setLooking] = useState(false);
+  const looked = useRef(false);
+  const mustLook = isLoggedIn && !!table && table.gate !== undefined && payment === 'cash';
+  const look = async () => {
+    setLooking(true);
+    await checkin(sf.id, { pay: payTo }).catch(() => undefined);
+    setLooking(false);
+  };
+  useEffect(() => {
+    if (!mustLook || looked.current) return;
+    looked.current = true;
+    look();
+  });
+  const payLine = table && payment === 'cash' ? gateLine(table) : null;
+  const refused = payment === 'cash' && table?.gate === 'refuse';
   // most people at a table pay when they leave
   useEffect(() => {
     if (counterFirst !== undefined) setPayment(counterFirst ? 'cash' : 'upi');
@@ -182,11 +205,20 @@ export default function CheckoutPage() {
     setError(null);
     setPlacing('Placing your order…');
     try {
+      if (table && table.gate !== undefined && payment === 'cash') {
+        if (table.locate) setPlacing('Checking that you are in the hotel…');
+        const t = await checkin(sf.id, { pay: payTo });
+        // the reason is shown at the payment
+        if (t?.gate === 'refuse') return setError(t.gate_text ?? 'Please ask the staff for the table code.');
+        setPlacing('Placing your order…');
+      }
       const okReferral = !!referral && !!quote?.referral && !quote.referral.problem;
       const order = await placeWebsiteOrder({
         storefrontId: sf.id, addressId: pickup ? null : addressId, paymentMethod: payment, items, notes, fulfilment,
         coupon: !okReferral && quote?.coupon && !quote.coupon.problem ? coupon : null, scheduledFor: time,
-        usePoints: usePoints && (quote?.points?.used ?? 0) > 0, referral: okReferral ? referral : null, table: tableCode,
+        usePoints: usePoints && (quote?.points?.used ?? 0) > 0, referral: okReferral ? referral : null,
+        // the check can bring a new code: the staff moved this guest to another table
+        table: tableCode && useTable.getState().code,
       });
       clearCart();
       // UPI orders, and cash orders that need an advance paid online, are paid now.
@@ -351,9 +383,38 @@ export default function CheckoutPage() {
                   <input type="radio" name="pay" checked={payment === 'upi'} onChange={() => setPayment('upi')} /> <span>UPI (pay now)</span>
                 </label>
               )}
-              {cashOk && (
+              {table && cashOk && desk && (
                 <label className="sf-radio">
-                  <input type="radio" name="pay" checked={payment === 'cash'} onChange={() => setPayment('cash')} /> <span>{table ? 'Pay at the counter when you leave' : pickup ? `Cash at the ${sellerWord(sf)}` : 'Cash on delivery'}</span>
+                  <input type="radio" name="pay" checked={payment === 'cash' && payTo === 'counter'} onChange={() => (setPayment('cash'), setPayAt('counter'))} /> <span>Pay at the counter when you leave</span>
+                </label>
+              )}
+              {table && cashOk && table.waiter && (
+                <label className="sf-radio">
+                  <input type="radio" name="pay" checked={payment === 'cash' && payTo === 'waiter'} onChange={() => (setPayment('cash'), setPayAt('waiter'))} /> <span>Cash to the waiter at the table</span>
+                </label>
+              )}
+              {payLine &&
+                (looking ? (
+                  <p className="sf-muted sf-small sf-tight" role="status">Checking that you are in the hotel… Please allow the location. Only the distance is kept, never your position.</p>
+                ) : (
+                  <div className={payLine.good ? 'sf-gate' : 'sf-gate sf-gate-no'} role="status">
+                    <p className="sf-tight">{payLine.text}</p>
+                    {table?.gate !== 'go' && <TableCode storefrontId={sf.id} onOk={() => setError(null)} />}
+                    {refused && table?.locate && (
+                      <button className="sf-link-btn" onClick={() => (setError(null), look())}>
+                        Check my location again
+                      </button>
+                    )}
+                    {refused && upiOk && (
+                      <button className="sf-link-btn" onClick={() => (setError(null), setPayment('upi'))}>
+                        Pay by UPI instead
+                      </button>
+                    )}
+                  </div>
+                ))}
+              {!table && cashOk && (
+                <label className="sf-radio">
+                  <input type="radio" name="pay" checked={payment === 'cash'} onChange={() => setPayment('cash')} /> <span>{pickup ? `Cash at the ${sellerWord(sf)}` : 'Cash on delivery'}</span>
                 </label>
               )}
               {payment === 'cash' && codAdvance.advance > 0 && (
@@ -468,7 +529,7 @@ export default function CheckoutPage() {
               {quote?.problem && <p className="sf-error">{quote.problem}</p>}
               {error && <p className="sf-error">{error}</p>}
               {sf.preview && <p className="sf-error">This is a preview. Ordering is off here.</p>}
-              <button className="sf-btn" disabled={sf.preview || !!placing || !quote || !quote.accepting_orders || !!quote.problem || (!pickup && !addressId) || (booking && !time)} onClick={place}>
+              <button className="sf-btn" disabled={sf.preview || !!placing || looking || refused || !quote || !quote.accepting_orders || !!quote.problem || (!pickup && !addressId) || (booking && !time)} onClick={place}>
                 {placing ??
                   (!quote
                     ? 'Place order'
