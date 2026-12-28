@@ -185,3 +185,52 @@
 }
 @media (min-width: 761px) { .sf:has(.sf-cartbar) { padding-bottom: 84px; } }
 @media print { .sf-tabs { display: none !important; } }
+
+/* ---- the finer look (design.look): one small rule set per choice, "bar", "border", "normal", "plain", "soft photos" are the rules above ---- */
+.sf-menu-title { font-size: 22px; margin: 20px 0 4px; }
+.sf-header-centered .sf-title { text-align: center; }
+.sf-header-brand .sf-header { background: var(--sf-primary); color: var(--sf-on-primary); border-bottom-color: transparent; }
+.sf-header-brand .sf-header .sf-link { color: var(--sf-on-primary) !important; }
+.sf-header-brand .sf-header .sf-cart { background: var(--sf-on-primary); color: var(--sf-primary) !important; }
+
+.sf-cards-shadow .sf-card, .sf-cards-shadow .sf-featured-card, .sf-cards-shadow .sf-menu-grid .sf-item { border-color: transparent; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.09); }
+.sf-cards-shadow .sf-featured-row { padding: 4px 4px 18px; margin: 0 -4px; }
+.sf-cards-flat .sf-card, .sf-cards-flat .sf-featured-card, .sf-cards-flat .sf-menu-grid .sf-item { border-color: transparent; background: color-mix(in srgb, var(--sf-text) 5%, var(--sf-bg)); }
+
+.sf-headings-uppercase :is(.sf-cat, .sf-featured, .sf-gallery) h2, .sf-headings-uppercase .sf-menu-title, .sf-headings-uppercase .sf-card h3 { text-transform: uppercase; letter-spacing: 0.06em; }
+.sf-headings-underline :is(.sf-cat, .sf-featured, .sf-gallery) h2::after, .sf-headings-underline .sf-menu-title::after { content: ''; display: block; width: 44px; height: 3px; margin-top: 6px; border-radius: 3px; background: var(--sf-accent, var(--sf-primary-text)); }
+
+/* a band runs over the full width of the window; the shadow is clipped, so it adds no side scroll */
+.sf-bands-soft :is(.sf-featured, .sf-gallery), .sf-bands-strong .sf-gallery { --band: color-mix(in srgb, var(--sf-primary) 8%, var(--sf-bg)); }
+.sf-bands-strong .sf-featured { --band: var(--sf-primary); color: var(--sf-on-primary); }
+:is(.sf-bands-soft, .sf-bands-strong) :is(.sf-featured, .sf-gallery) { background: var(--band); box-shadow: 0 0 0 100vmax var(--band); clip-path: inset(0 -100vmax); padding: 4px 0 18px; margin: 20px 0; }
+.sf-bands-strong .sf-featured-card { color: var(--sf-text); }
+.sf-bands-strong.sf-headings-underline .sf-featured h2::after { background: var(--sf-on-primary); }
+
+.sf-spacing-airy .sf-page { padding-top: 24px; }
+.sf-spacing-airy :is(.sf-cat, .sf-featured, .sf-gallery) h2 { margin: 34px 0 14px; }
+.sf-spacing-airy .sf-card { padding: 24px; margin: 22px 0; }
+.sf-spacing-airy .sf-menu-list .sf-item { padding: 20px 0; }
+.sf-spacing-compact :is(.sf-cat, .sf-featured, .sf-gallery) h2 { margin: 12px 0 4px; }
+.sf-spacing-compact .sf-card { padding: 12px; margin: 8px 0; }
+.sf-spacing-compact .sf-menu-list .sf-item { padding: 9px 0; }
+
+.sf-hero-align-center :is(.sf-hero-shade, .sf-hero-split > div, .sf-hero) { text-align: center; }
+.sf-hero-align-center .sf-hero .sf-chips { justify-content: center; }
+.sf-hero-tone-brand .sf-hero-shade { color: var(--sf-on-primary); background: linear-gradient(transparent, color-mix(in srgb, var(--sf-primary) 88%, transparent) 45%); padding-top: 70px; }
+.sf-hero-tone-brand .sf-hero-shade .sf-btn { background: var(--sf-on-primary); color: var(--sf-primary) !important; }
+.sf-hero-tone-light .sf-hero-shade { color: #111827; background: linear-gradient(transparent, rgba(255, 255, 255, 0.94) 45%); padding-top: 70px; }
+
+.sf-photos-square :is(.sf-item-img, .sf-featured-card img, .sf-gallery-grid img, .sf-hero-split img, .sf-logo) { border-radius: 2px; }
+.sf-photos-round :is(.sf-item-img, .sf-featured-card img, .sf-gallery-grid img, .sf-hero-split img) { border-radius: 26px; }
+.sf-photos-round .sf-logo { border-radius: 50%; }
+
+/* parts appear while scrolling, where the browser can do that by itself and the phone does not ask for less motion */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    :is(.sf-motion-fade, .sf-motion-rise) :is(.sf-item, .sf-featured, .sf-gallery, .sf-page > .sf-card) { animation: sf-fade linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+    .sf-motion-rise :is(.sf-item, .sf-page > .sf-card) { animation-name: sf-rise; }
+  }
+}
+@keyframes sf-fade { from { opacity: 0.3; } }
+@keyframes sf-rise { from { opacity: 0.3; translate: 0 16px; } }

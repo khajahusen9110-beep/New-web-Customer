@@ -46,7 +46,10 @@ const best = (on: string, options: string[]) => options.reduce((a, b) => (contra
 export function buildTheme(input: ThemeInput | null | undefined, fallbackPrimary?: string): Theme {
   const pick = (v: string | undefined, d: string) => (v && HEX.test(v) ? v.toLowerCase() : d);
   const background = pick(input?.background, '#fafafa');
-  const primary = pick(input?.primary, pick(fallbackPrimary, '#e23744'));
+  const wantedPrimary = pick(input?.primary, pick(fallbackPrimary, '#e23744'));
+  // buttons in (nearly) the colour of the page cannot be seen: the second colour takes over, else the opposite of the page
+  const seen = (c: string) => contrast(c, background) >= 1.5;
+  const primary = seen(wantedPrimary) ? wantedPrimary : seen(pick(input?.accent, background)) ? pick(input?.accent, background) : best(background, ['#111827', '#f8fafc']);
   const wanted = pick(input?.text, luminance(background) < 0.35 ? '#f8fafc' : '#1e293b');
   const text = contrast(wanted, background) >= 4.5 ? wanted : best(background, ['#111827', '#ffffff', '#000000']);
   // light text = a dark website: cards are a little lighter than the page, unless that would make the text hard to read

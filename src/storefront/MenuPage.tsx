@@ -193,6 +193,7 @@ function CategoryChips({ categories }: { categories: { id: string; name: string 
 export default function MenuPage() {
   const sf = useStorefront();
   const design = sf.design;
+  const labels = design.labels ?? {};
   const shop = sf.kind === 'shop';
   const canOrder = useCanOrder();
   const previewToken = usePreviewToken();
@@ -288,7 +289,7 @@ export default function MenuPage() {
       case 'featured':
         return featured.length > 0 ? (
           <section key={type} className="sf-featured">
-            <h2>{shop ? 'Top picks' : 'Our specials'}</h2>
+            <h2>{labels.featured || (shop ? 'Top picks' : 'Our specials')}</h2>
             <div className="sf-featured-row">
               {featured.map((i) => (
                 <div key={i.id} className="sf-featured-card">
@@ -303,6 +304,7 @@ export default function MenuPage() {
       case 'menu':
         return (
           <section key={type} id="sf-menu" className={`sf-menu sf-menu-${design.menu_style}`}>
+            {labels.menu && <h2 className="sf-menu-title">{labels.menu}</h2>}
             {(design.show_search || (design.show_veg_filter && !shop)) && (
               <div className="sf-menu-tools">
                 {design.show_search && <input id="sf-search" type="search" className="sf-search" placeholder={shop ? 'Search products' : 'Search the menu'} value={query} onChange={(e) => setQuery(e.target.value)} />}
@@ -337,7 +339,7 @@ export default function MenuPage() {
       case 'gallery':
         return design.gallery.length > 0 ? (
           <section key={type} className="sf-gallery">
-            <h2>Gallery</h2>
+            <h2>{labels.gallery || 'Gallery'}</h2>
             <div className="sf-gallery-grid">
               {design.gallery.map((src) => (
                 <img key={src} src={src} alt="" loading="lazy" />
@@ -348,14 +350,14 @@ export default function MenuPage() {
       case 'about':
         return sf.about ? (
           <section key={type} className="sf-card sf-about">
-            <h3>About {sf.vendor.name}</h3>
+            <h3>{labels.about || `About ${sf.vendor.name}`}</h3>
             <p>{sf.about}</p>
           </section>
         ) : null;
       case 'hours':
         return sf.vendor.opening_time || sf.rules.open_time ? (
           <section key={type} className="sf-card">
-            <h3>Timings</h3>
+            <h3>{labels.hours || 'Timings'}</h3>
             {sf.vendor.opening_time && sf.vendor.closing_time && (
               <p>
                 {shop ? 'Shop' : 'Hotel'}: {clock(sf.vendor.opening_time)} to {clock(sf.vendor.closing_time)}
@@ -371,7 +373,7 @@ export default function MenuPage() {
       case 'contact':
         return hasContact ? (
           <section key={type} className="sf-card">
-            <h3>Contact us</h3>
+            <h3>{labels.contact || 'Contact us'}</h3>
             <div className="sf-contact">
               {sf.contact.phone && <a href={`tel:${digits(sf.contact.phone)}`}>Call</a>}
               {sf.contact.whatsapp && (
@@ -395,7 +397,7 @@ export default function MenuPage() {
       case 'map':
         return sf.vendor.latitude != null && sf.vendor.longitude != null ? (
           <section key={type} className="sf-card">
-            <h3>Find us</h3>
+            <h3>{labels.map || 'Find us'}</h3>
             {sf.vendor.address && <p className="sf-muted">{sf.vendor.address}</p>}
             <a
               className="sf-link-btn"

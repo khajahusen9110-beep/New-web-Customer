@@ -43,6 +43,10 @@ export interface WebsiteDesign {
   sections: { type: SectionType; visible: boolean }[];
   featured_product_ids: string[];
   gallery: string[];
+  /** finer choices from fixed lists (see website_clean_design); a missing one looks as before */
+  look?: Partial<Record<'header' | 'cards' | 'headings' | 'bands' | 'spacing' | 'hero_align' | 'hero_tone' | 'photos' | 'motion', string>>;
+  /** the vendor's own section headings */
+  labels?: Partial<Record<'featured' | 'menu' | 'gallery' | 'about' | 'hours' | 'contact' | 'map', string>>;
 }
 
 export interface Storefront {

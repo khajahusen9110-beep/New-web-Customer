@@ -54,6 +54,13 @@ const FONTS: Record<WebsiteDesign['font'], { family: string; google?: string }> 
 };
 const RADIUS: Record<WebsiteDesign['button_style'], string> = { rounded: '12px', pill: '999px', square: '4px' };
 
+/** " sf-cards-shadow sf-header-brand ...": the CSS has one rule set per choice, anything unknown does nothing. */
+const lookClasses = (look?: Record<string, string>) =>
+  Object.entries(look ?? {})
+    .filter(([k, v]) => /^[a-z_]+$/.test(k) && /^[a-z]+$/.test(v))
+    .map(([k, v]) => ` sf-${k.replace('_', '-')}-${v}`)
+    .join('');
+
 /** When the customer last left this own domain for the checkout (0 = never). */
 const readLeft = () => {
   try {
@@ -300,7 +307,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
   return (
     <StorefrontContext.Provider value={sf}>
       <PreviewContext.Provider value={sf.preview ? previewToken : null}>
-        <div className={`sf sf-layout-${layout}${theme.dark ? ' sf-dark' : ''}`} style={style}>
+        <div className={`sf sf-layout-${layout}${theme.dark ? ' sf-dark' : ''}${lookClasses(sf.design?.look)}`} style={style}>
           {sf.preview && (
             <div className="sf-preview-bar">
               Preview{sf.status === 'draft' ? ' (website not live yet)' : ''}: customers see this only after you tap Publish in the app. Ordering is off here.

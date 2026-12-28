@@ -44,3 +44,9 @@ test('bad or missing values fall back', () => {
   assert.equal(t.background, '#fafafa');
   assert.equal(buildTheme(null).primary, '#e23744');
 });
+
+test('a main colour that is the colour of the page is replaced, so buttons can be seen', () => {
+  assert.equal(buildTheme({ primary: '#111827', accent: '#facc15', background: '#0f172a', text: '#f8fafc' }).primary, '#facc15');
+  assert.equal(buildTheme({ primary: '#ffffff', accent: '#fffffe', background: '#ffffff', text: '#111827' }).primary, '#111827');
+  assert.equal(buildTheme({ primary: '#facc15', accent: '#111827', background: '#ffffff' }).primary, '#facc15');
+});
