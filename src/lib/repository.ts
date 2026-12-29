@@ -314,8 +314,9 @@ export async function registerDeviceSession(userId: string) {
   const deviceId = useSession.getState().deviceId;
   const { error } = await supabase.from('profiles').update({ current_device_session: deviceId }).eq('id', userId);
   if (error) console.warn('current_device_session update failed', error);
-  const { error: e2 } = await supabase.auth.signOut({ scope: 'others' });
-  if (e2) console.warn('signOut(others) failed', e2);
+  // Ends older customer logins only: the same number can also be signed in to the vendor app or the delivery partner app.
+  const { error: e2 } = await supabase.rpc('app_session_start', { p_app: 'customer' });
+  if (e2) console.warn('app_session_start failed', e2);
   invalidateCache(`profile:${userId}`);
 }
 
