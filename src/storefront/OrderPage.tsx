@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { CenterSpinner, ErrorCard, toast } from '../components/ui';
 import { errorMessage } from '../lib/utils';
 import { indiaTime, rupees } from './format';
 import { useSession } from '../store/session';
-import { getOwnDeliveryOtp } from '../lib/repository';
+import { getOwnDeliveryOtp, syncRazorpayPayment } from '../lib/repository';
 import { getWebsiteOrder, type QuoteLine, type WebsiteOrder } from './api';
 import { payWebsiteOrder } from './pay';
+import { PAID_PARAM } from './payHome';
 import { bookedLabel } from './categories';
 import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
 import { ReviewForm } from './OffersUi';
@@ -123,6 +124,8 @@ export default function OrderPage() {
   const [otp, setOtp] = useState<string | null>(null);
   const { userPhone, userEmail } = useSession();
   const tableCode = useTable((s) => s.code);
+  const [params, setParams] = useSearchParams();
+  const back = params.has(PAID_PARAM);
   const waiting = order?.status === 'pending' && order.table_check === 'waiting';
 
   useEffect(() => {
@@ -145,6 +148,23 @@ export default function OrderPage() {
       clearInterval(t);
     };
   }, [id, reload, waiting]);
+
+  // back from sndmart.in/pay: Razorpay is asked once, the answer is on the page right away
+  useEffect(() => {
+    if (!back) return;
+    let alive = true;
+    setPaying('Checking payment…');
+    syncRazorpayPayment(id).then((status) => {
+      if (!alive) return;
+      setPaying(null);
+      if (status === 'paid') toast('Payment received. Thank you!');
+      setReload((n) => n + 1);
+      setParams((q) => { q.delete(PAID_PARAM); return q; }, { replace: true });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [back, id, setParams]);
 
   async function pay(o: WebsiteOrder) {
     setPaying('Opening UPI payment…');
@@ -210,7 +230,7 @@ export default function OrderPage() {
             )}
             {unpaid && (
               <>
-                <p className="sf-error">Payment not received yet. If money left your account, it will update here in a few minutes.</p>
+                {!back && <p className="sf-error">Payment not received yet. If money left your account, it will update here in a few minutes.</p>}
                 <button className="sf-btn" disabled={!!paying} onClick={() => pay(order)}>
                   {paying ?? `Pay ${rupees(order.total_amount, 2)} by UPI`}
                 </button>

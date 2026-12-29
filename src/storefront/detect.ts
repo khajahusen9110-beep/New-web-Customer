@@ -35,6 +35,15 @@ export function storefrontKeyFrom(hostname: string, search: string, customDomain
   return null;
 }
 
+/** Names that belong to Sndmart itself, never to a shop. */
+export const isReservedName = (name: string) => RESERVED.has(name);
+
+/** "biryani-house" for biryani-house.sndmart.in; null for sndmart.in, Sndmart's own names and every other host. */
+export function storefrontSlugOfHost(hostname: string): string | null {
+  const key = storefrontKeyFrom(hostname, '', false);
+  return key ? slugFromKey(key) : null;
+}
+
 /** true for a vendor's own domain (not its Sndmart address and not a ?store= preview). */
 export const isOwnDomain = (key: string) => key.includes('.') && !key.endsWith(`.${STOREFRONT_BASE_DOMAIN}`);
 

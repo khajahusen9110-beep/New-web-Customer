@@ -14,7 +14,8 @@ import { currentStorefrontKey } from './storefront/detect';
 
 // A hotel's own website (biryani-house.sndmart.in, or ?store=biryani-house to preview) runs the small
 // storefront app instead of the Sndmart web app. Same build, same Supabase backend.
-const storefrontKey = currentStorefrontKey();
+// sndmart.in/pay takes the payments of every website, so it is always the Sndmart app.
+const storefrontKey = window.location.pathname === '/pay' ? null : currentStorefrontKey();
 const StorefrontApp = lazy(() => import('./storefront/StorefrontApp'));
 
 // Must run before the router sees the URL: an agent's shared link (?agent=CODE) is stashed

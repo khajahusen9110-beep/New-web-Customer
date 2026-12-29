@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { phoneFromHash, shopReturnUrl } from '../storefront/payHome';
 
 /**
  * Payment page opened from the Android app ("Pay in browser"). It needs no login: the Razorpay order was made
  * by the server with the amount, so this page only opens Razorpay's checkout for it. Chrome lists the UPI apps
  * (PhonePe, Google Pay, Paytm ...) even on phones where the in-app payment screen does not. When the payment is
  * done the customer goes back to the app, which re-checks the payment by itself.
+ * The shops' own websites (<shop>.sndmart.in) use it too: their link names the shop and the order, and the customer goes back to
+ * that order page, which asks the server for the payment. UPI only there, as on the websites before.
  */
 const ORDER_RE = /^order_[A-Za-z0-9]{8,40}$/;
 const KEY_RE = /^rzp_(live|test)_[A-Za-z0-9]{8,40}$/;
@@ -32,6 +35,7 @@ export default function PayPage() {
   const valid = ORDER_RE.test(orderId) && KEY_RE.test(key);
   const [state, setState] = useState<'idle' | 'paid' | 'closed' | 'error'>('idle');
   const started = useRef(false);
+  const shop = shopReturnUrl(params);
 
   const pay = useCallback(async () => {
     if (!valid) return;
@@ -46,7 +50,12 @@ export default function PayPage() {
         name: 'Sndmart',
         description: label ? `Order ${label}` : 'Sndmart order',
         theme: { color: '#6236D9' },
-        handler: () => setState('paid'),
+        ...(shop ? { method: { upi: true, card: false, netbanking: false, wallet: false, paylater: false } } : {}),
+        ...(shop && phoneFromHash(window.location.hash) ? { prefill: { contact: phoneFromHash(window.location.hash)! } } : {}),
+        handler: () => {
+          setState('paid');
+          if (shop) window.location.replace(shop);
+        },
         modal: { ondismiss: () => setState((s) => (s === 'paid' ? s : 'closed')) },
       });
       rzp.on('payment.failed', () => setState('closed'));
@@ -54,7 +63,7 @@ export default function PayPage() {
     } catch {
       setState('error');
     }
-  }, [valid, key, orderId, label]);
+  }, [valid, key, orderId, label, shop]);
 
   useEffect(() => {
     if (valid && !started.current) {
@@ -70,13 +79,14 @@ export default function PayPage() {
         {!valid ? (
           <>
             <h2>Payment link is not valid</h2>
-            <p className="muted">Please go back to the Sndmart app and try again.</p>
+            <p className="muted">{shop ? 'Please go back to your order and try again.' : 'Please go back to the Sndmart app and try again.'}</p>
+            {shop && <a className="btn btn-outline w-full" href={shop}>Back to your order</a>}
           </>
         ) : state === 'paid' ? (
           <>
             <h2>Payment successful ✅</h2>
-            <p className="muted">ಪಾವತಿ ಯಶಸ್ವಿಯಾಗಿದೆ. Sndmart app ಗೆ ಹಿಂತಿರುಗಿ, ನಿಮ್ಮ order update ಆಗುತ್ತದೆ.</p>
-            <a className="btn btn-primary btn-lg w-full" href={OPEN_APP}>Back to Sndmart app</a>
+            <p className="muted">{shop ? 'Going back to your order…' : 'ಪಾವತಿ ಯಶಸ್ವಿಯಾಗಿದೆ. Sndmart app ಗೆ ಹಿಂತಿರುಗಿ, ನಿಮ್ಮ order update ಆಗುತ್ತದೆ.'}</p>
+            <a className="btn btn-primary btn-lg w-full" href={shop ?? OPEN_APP}>{shop ? 'See your order' : 'Back to Sndmart app'}</a>
           </>
         ) : (
           <>
@@ -84,7 +94,7 @@ export default function PayPage() {
             {state === 'closed' && <p className="muted">Payment not completed. You can try again.</p>}
             {state === 'error' && <p className="text-danger">Could not open the payment screen. Check your connection and try again.</p>}
             <button className="btn btn-primary btn-lg w-full" onClick={() => void pay()}>Pay now</button>
-            <a className="btn btn-outline w-full" href={OPEN_APP}>Back to Sndmart app</a>
+            <a className="btn btn-outline w-full" href={shop ?? OPEN_APP}>{shop ? 'Back to your order' : 'Back to Sndmart app'}</a>
           </>
         )}
       </div>

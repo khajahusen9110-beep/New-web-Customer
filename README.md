@@ -110,6 +110,8 @@ polling every 18 s with live rider map, reorder, ratings, wallet and notificatio
 - **Location**: browser Geolocation API; if permission is denied the user can still set the
   address manually.
 - **Payments**: Razorpay Checkout.js (UPI only, same edge functions).
+  Shop websites (`<shop>.sndmart.in`) open the payment on `sndmart.in/pay` and come back to the order page, because Razorpay
+  accepts no wildcard address: only `sndmart.in` has to be registered there (`src/storefront/payHome.ts`).
 - **Push notifications**: FCM device tokens are not registered from the web; the unread count is
   refreshed when the tab regains focus and on the notifications page.
 - **App-version force update** is not applied to the web (it only makes sense for store builds).
