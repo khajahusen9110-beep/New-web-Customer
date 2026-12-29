@@ -1,18 +1,9 @@
-import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
-import { safeBranches, type BranchSite } from './branchSites';
+import type { BranchSite } from './branchSites';
 
-// The shop's other branches (main shop and branches on one Sndmart account), at the end of the home page.
-
-export default function Branches({ storefrontId }: { storefrontId: string }) {
+/** The shop's other branches (main shop and branches on one Sndmart account), at the end of the home page. */
+export default function Branches({ list }: { list: BranchSite[] }) {
   const { pathname } = useLocation();
-  const [list, setList] = useState<BranchSite[]>([]);
-  useEffect(() => {
-    let live = true;
-    supabase.rpc('get_storefront_branches', { p_storefront_id: storefrontId }).then(({ data }) => { if (live) setList(safeBranches(data)); }, () => undefined);
-    return () => { live = false; };
-  }, [storefrontId]);
   if (pathname !== '/' || list.length === 0) return null;
   return (
     <section className="sf-branches">

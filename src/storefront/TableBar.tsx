@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { BellRing, GlassWater, ReceiptText, Sparkles, UtensilsCrossed } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { toast } from '../components/ui';
+import { usePoll } from './poll';
 import { useTable } from './table';
 import type { CallKind } from './tableInfo';
 
@@ -14,11 +15,7 @@ export default function TableBar({ storefrontId }: { storefrontId: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const waiting = !!table && table.calls.length > 0;
   // while somebody is called, look whether the staff has answered
-  useEffect(() => {
-    if (!waiting) return;
-    const t = setInterval(() => document.visibilityState === 'visible' && refresh(storefrontId), 20_000);
-    return () => clearInterval(t);
-  }, [waiting, refresh, storefrontId]);
+  usePoll(() => void refresh(storefrontId), waiting ? 20_000 : null);
 
   if (pathname.startsWith('/poster') || pathname.startsWith('/bill/')) return null;
   if (problem) return <div className="sf-table sf-table-off" role="status">{problem}</div>;

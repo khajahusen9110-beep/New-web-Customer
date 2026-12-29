@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { storefront } from './tools/storefrontPlugin';
 
 /**
  * The site's public address, used for canonical, Open Graph and sitemap URLs.
@@ -85,7 +86,7 @@ export default defineConfig(({ mode }) => {
   // Empty prefix: also reads host variables such as VERCEL_PROJECT_PRODUCTION_URL and URL.
   const env = loadEnv(mode, '.', '');
   return {
-    plugins: [react(), seo(resolveSiteUrl(env), (env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, ''))],
+    plugins: [react(), seo(resolveSiteUrl(env), (env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '')), storefront(env)],
     server: { port: 5173, host: true },
     build: {
       rollupOptions: {

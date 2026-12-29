@@ -20,7 +20,6 @@ async function ask(storefrontId: string, question: string, turns: ChatTurn[]): P
 
 export default function AiHelper({ storefrontId, kind, name }: { storefrontId: string; kind?: string | null; name: string }) {
   const { pathname } = useLocation();
-  const [on, setOn] = useState(false);
   const [open, setOpen] = useState(false);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [pending, setPending] = useState<string | null>(null);
@@ -28,14 +27,9 @@ export default function AiHelper({ storefrontId, kind, name }: { storefrontId: s
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    let live = true;
-    supabase.rpc('get_storefront_ai_chat', { p_storefront_id: storefrontId }).then(({ data }) => { if (live) setOn(data === true); }, () => undefined);
-    return () => { live = false; };
-  }, [storefrontId]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [turns, pending, open]);
 
-  if (!on || !showsHelper(pathname)) return null;
+  if (!showsHelper(pathname)) return null;
 
   const send = async (raw: string) => {
     const q = cleanQuestion(raw);

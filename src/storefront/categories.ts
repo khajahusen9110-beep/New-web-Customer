@@ -154,7 +154,7 @@ export function bookedLabel(iso: string): string {
 }
 
 export type SortBy = 'shop' | 'low' | 'high' | 'offer';
-interface Sortable { price: number | null; mrp?: number | null; variants: { price: number }[]; brand?: string | null }
+interface Sortable { price?: number | null; mrp?: number | null; variants: { price: number }[]; brand?: string | null }
 const priceOf = (i: Sortable) => i.variants[0]?.price ?? i.price;
 /** How much below the MRP, in percent (0 when there is no MRP or the item is sold in sizes). */
 export const percentOff = (i: Sortable) => (!i.variants.length && i.mrp && i.price != null && i.mrp > i.price ? Math.round(((i.mrp - i.price) / i.mrp) * 100) : 0);

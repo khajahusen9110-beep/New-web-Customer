@@ -11,18 +11,8 @@ import type { CustomerAccount, PublicReview, StorefrontExtras } from './offers';
 
 const EMPTY: StorefrontExtras = { flash_sales: [], bundles: [], ratings: {}, store_rating: null, reviews: [], loyalty: null, referral: null };
 
-export async function getStorefrontExtras(storefrontId: string): Promise<StorefrontExtras> {
-  const [{ data, error }, bulk] = await Promise.all([
-    supabase.rpc('get_storefront_extras', { p_storefront_id: storefrontId }),
-    supabase.rpc('get_storefront_bulk_prices', { p_storefront_id: storefrontId }).then((r) => (r.error ? {} : (r.data ?? {})), () => ({})),
-  ]);
-  // the offers are extra: the website works without them
-  if (error || !data) return { ...EMPTY, bulk: bulk as StorefrontExtras['bulk'] };
-  return { ...EMPTY, ...(data as Partial<StorefrontExtras>), bulk: bulk as StorefrontExtras['bulk'] };
-}
-
 export async function getProductReviews(storefrontId: string, productId: string): Promise<PublicReview[]> {
-  const { data, error } = await supabase.rpc('get_storefront_product_reviews', { p_storefront_id: storefrontId, p_product_id: productId });
+  const { data, error } = await supabase.rpc('get_storefront_product_reviews', { p_storefront_id: storefrontId, p_product_id: productId }, { get: true });
   if (error) return [];
   return (data as PublicReview[] | null) ?? [];
 }
@@ -49,7 +39,7 @@ export async function saveCartCopy(storefrontId: string, items: { product_id: st
 }
 
 export async function getCartCopy(storefrontId: string): Promise<{ product_id: string; variant_id: string | null; quantity: number }[] | null> {
-  const { data, error } = await supabase.rpc('customer_get_website_cart', { p_storefront_id: storefrontId });
+  const { data, error } = await supabase.rpc('customer_get_website_cart', { p_storefront_id: storefrontId }, { get: true });
   if (error || !Array.isArray(data)) return null;
   return data as { product_id: string; variant_id: string | null; quantity: number }[];
 }
@@ -60,7 +50,8 @@ interface ExtrasState {
   storefrontId: string | null;
   extras: StorefrontExtras;
   account: CustomerAccount | null;
-  load: (storefrontId: string) => void;
+  /** what the first call brought */
+  put: (storefrontId: string, extras: Partial<StorefrontExtras> | null, bulk: StorefrontExtras['bulk'] | null) => void;
   loadAccount: (storefrontId: string) => void;
   setWish: (productId: string, on: boolean) => void;
   resetAccount: () => void;
@@ -70,11 +61,8 @@ export const useExtras = create<ExtrasState>()((set, get) => ({
   storefrontId: null,
   extras: EMPTY,
   account: null,
-  load: (id) => {
-    if (get().storefrontId === id) return;
-    set({ storefrontId: id, extras: EMPTY, account: null });
-    getStorefrontExtras(id).then((extras) => get().storefrontId === id && set({ extras }));
-  },
+  // the offers are extra: the website works without them
+  put: (id, extras, bulk) => set({ storefrontId: id, extras: { ...EMPTY, ...(extras ?? {}), bulk: bulk ?? {} }, account: get().storefrontId === id ? get().account : null }),
   loadAccount: (id) => {
     getCustomerAccount(id)
       .then((account) => get().storefrontId === id && set({ account }))

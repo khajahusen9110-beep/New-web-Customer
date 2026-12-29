@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { errorMessage } from '../lib/utils';
+import type { MenuPart } from './menuParts';
 
 export interface StorefrontVendor {
   id: string;
@@ -89,14 +90,15 @@ export interface Storefront {
 }
 
 export interface MenuVariant { id: string; label: string; price: number }
+/** Fields without a value are left out by the server. */
 export interface MenuItem {
   id: string;
   name: string;
-  description: string | null;
-  image_url: string | null;
-  is_veg: boolean | null;
-  food_type: string | null;
-  price: number | null;
+  description?: string | null;
+  image_url?: string | null;
+  is_veg?: boolean | null;
+  food_type?: string | null;
+  price?: number | null;
   variants: MenuVariant[];
   /** shop items: the MRP, only when it is above the website price */
   mrp?: number | null;
@@ -122,7 +124,14 @@ export interface MenuItem {
   /** details such as size, material, warranty */
   specs?: { k: string; v: string }[] | null;
 }
-export interface MenuCategory { category_id: string | null; category: string; items: MenuItem[] }
+export interface MenuCategory {
+  category_id?: string | null;
+  category: string;
+  items: MenuItem[];
+  /** big menus: how many items the category has, also those that are not loaded yet, and a photo of one of them */
+  count?: number;
+  photo?: string;
+}
 
 export interface QuoteLine { product_id: string; variant_id: string | null; product_name: string; variant_label: string; quantity: number; unit_price: number }
 export interface Quote {
@@ -181,13 +190,6 @@ export interface WebsiteOrder {
 
 export interface CartLineInput { product_id: string; variant_id: string | null; quantity: number; custom_note?: string | null; custom_photo_path?: string | null }
 
-/** Finds the website for this host (or preview slug); null when there is none or it is switched off. */
-export async function getStorefront(hostOrSlug: string): Promise<Storefront | null> {
-  const { data, error } = await supabase.rpc('get_storefront', { p_host: hostOrSlug });
-  if (error) throw new Error(errorMessage(error, 'Could not open this website. Please try again.'));
-  return (data as Storefront | null) ?? null;
-}
-
 /** The hotel's draft, from its secret preview link (also before the website is live). */
 export async function getStorefrontPreview(slug: string, token: string): Promise<Storefront | null> {
   const { data, error } = await supabase.rpc('get_storefront_preview', { p_slug: slug, p_token: token });
@@ -195,8 +197,17 @@ export async function getStorefrontPreview(slug: string, token: string): Promise
   return (data as Storefront | null) ?? null;
 }
 
-export async function getStorefrontMenu(storefrontId: string, previewToken?: string | null): Promise<MenuCategory[]> {
-  const { data, error } = await supabase.rpc('get_storefront_menu', { p_storefront_id: storefrontId, p_preview_token: previewToken ?? null });
+/** A part of the draft's menu (secret preview), read past every copy. */
+export async function getPreviewMenu(storefrontId: string, from: number, size: number, previewToken: string): Promise<MenuPart> {
+  const { data, error } = await supabase.rpc('storefront_menu', { p_storefront_id: storefrontId, p_from: from, p_size: size, p_preview_token: previewToken }, { get: true });
+  if (error) throw new Error(errorMessage(error, 'Could not load the menu.'));
+  return data as MenuPart;
+}
+
+/** Only these products with today's prices (a cart that comes back, a product page, the wishlist), and up to 12 others of the same category. */
+export async function getMenuItems(storefrontId: string, ids: string[], more = 0, previewToken?: string | null): Promise<MenuCategory[]> {
+  if (ids.length === 0) return [];
+  const { data, error } = await supabase.rpc('storefront_menu_items', { p_storefront_id: storefrontId, p_ids: [...new Set(ids)].slice(0, 100), p_more: more, ...(previewToken ? { p_preview_token: previewToken } : {}) }, { get: true });
   if (error) throw new Error(errorMessage(error, 'Could not load the menu.'));
   return (data as MenuCategory[] | null) ?? [];
 }

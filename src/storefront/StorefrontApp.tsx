@@ -3,13 +3,15 @@ import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Home, ReceiptText, Search, ShoppingBag } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useSession } from '../store/session';
-import { CenterSpinner, ToastHost } from '../components/ui';
+import { CenterSpinner, ErrorCard, ToastHost } from '../components/ui';
 import { rupees } from './format';
-import { getStorefront, getStorefrontMenu, getStorefrontPreview, type Storefront, type WebsiteDesign } from './api';
+import { getMenuItems, getStorefrontPreview, type Storefront, type WebsiteDesign } from './api';
+import { safeBranches } from './branchSites';
 import { cartCount, cartSubtotal, useSfCart } from './cart';
 import { currentPreviewToken, isOwnDomain, slugFromKey } from './detect';
 import { handoffUrl, linesFromMenu, needsHomeAddress, readHandoff, type HandoffLine } from './handoff';
 import MenuPage from './MenuPage';
+import { Pic } from './Pic';
 import { buildTheme, type Theme } from './theme';
 import { trackVisit } from './track';
 import { getCartCopy, saveCartCopy, useExtras } from './marketing';
@@ -17,9 +19,12 @@ import AiHelper from './AiHelper';
 import Branches from './Branches';
 import OfferFollow from './OfferFollow';
 import { hasKannada, useLang, type Translations } from './language';
+import { useMenuStore } from './menuStore';
+import { takeEarly, type OpenAnswer } from './open';
 import { useCompare } from './compare';
 import { useTable } from './table';
 import TableBar from './TableBar';
+import 'virtual:storefront-base.css';
 import './storefront.css';
 
 const CheckoutPage = lazy(() => import('./CheckoutPage'));
@@ -156,7 +161,7 @@ function useCartCopy(storefrontId: string | null, isLoggedIn: boolean) {
     if (useSfCart.getState().lines.length > 0) return;
     getCartCopy(storefrontId).then((copy) => {
       if (!copy?.length || useSfCart.getState().lines.length > 0) return;
-      getStorefrontMenu(storefrontId)
+      getMenuItems(storefrontId, copy.map((c) => c.product_id))
         .then((menu) => {
           const back = linesFromMenu(menu, { l: copy.map((c): HandoffLine => [c.product_id, c.variant_id || null, Math.min(Math.max(Math.round(Number(c.quantity) || 1), 1), 50)]) });
           if (back.length && useSfCart.getState().lines.length === 0) useSfCart.getState().replace(back, useSfCart.getState().coupon);
@@ -187,8 +192,8 @@ function PoweredBySndmart() {
 }
 
 function LangSwitch() {
-  const { lang, tr, setLang } = useLang();
-  if (!hasKannada(tr)) return null;
+  const { lang, has, setLang } = useLang();
+  if (!has) return null;
   return (
     <button className="sf-link sf-lang" onClick={() => setLang(lang === 'kn' ? 'en' : 'kn')} aria-label={lang === 'kn' ? 'Show in English' : 'ಕನ್ನಡದಲ್ಲಿ ತೋರಿಸಿ'}>
       {lang === 'kn' ? 'English' : 'ಕನ್ನಡ'}
@@ -213,7 +218,7 @@ export function SfHeader({ title, back }: { title?: string; back?: string }) {
           ‹
         </Link>
       ) : sf.vendor.logo_url ? (
-        <img src={sf.vendor.logo_url} alt="" className="sf-logo" />
+        <Pic src={sf.vendor.logo_url} width={80} className="sf-logo" now />
       ) : null}
       <Link to="/" className="sf-title">
         {title ?? sf.vendor.name}
@@ -303,15 +308,33 @@ function BottomBar() {
 
 export default function StorefrontApp({ storefrontKey }: { storefrontKey: string }) {
   const authReady = useStorefrontAuth();
-  const [sf, setSf] = useState<Storefront | null | undefined>(undefined);
+  const [answer, setAnswer] = useState<Pick<OpenAnswer, 'site' | 'branches' | 'offers_on' | 'ai_chat'> | null | undefined>(undefined);
+  const sf = answer?.site ?? (answer as null | undefined);
   const [error, setError] = useState<string | null>(null);
   const previewToken = useMemo(() => currentPreviewToken(), []);
   const previewSlug = slugFromKey(storefrontKey);
 
   useEffect(() => {
     let alive = true;
-    const load = previewToken && previewSlug ? getStorefrontPreview(previewSlug, previewToken) : getStorefront(storefrontKey);
-    load.then((s) => alive && setSf(s)).catch((e: Error) => alive && setError(e.message));
+    const load = async () => {
+      if (previewToken && previewSlug) {
+        // the vendor looks at the draft: read past every copy, the menu follows on the page
+        const site = await getStorefrontPreview(previewSlug, previewToken);
+        if (!alive) return;
+        setAnswer(site && { site, branches: null, offers_on: false, ai_chat: false });
+        if (site) supabase.rpc('get_storefront_translations', { p_storefront_id: site.id }, { get: true }).then(({ data }) => { if (alive) useLang.getState().put(hasKannada(data as Translations | null), data as Translations | null); }, () => undefined);
+        return;
+      }
+      const a = await takeEarly(storefrontKey);
+      if (!alive) return;
+      if (a) {
+        useMenuStore.getState().put(a.site.id, null, a.menu);
+        useExtras.getState().put(a.site.id, a.extras, a.bulk);
+        useLang.getState().put(a.has_kn, a.tr);
+      }
+      setAnswer(a);
+    };
+    load().catch((e: Error) => alive && setError(e.message));
     return () => {
       alive = false;
     };
@@ -325,7 +348,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
     if (!h) return setArriving(false);
     useSfCart.getState().useStorefront(sf.id);
-    getStorefrontMenu(sf.id)
+    getMenuItems(sf.id, h.l.map((x) => x[0]))
       .then((menu) => useSfCart.getState().replace(linesFromMenu(menu, h), h.c ?? ''))
       .catch(() => undefined)
       .finally(() => setArriving(false));
@@ -342,6 +365,7 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
   }, [leaving, sf, pathname]);
 
   useEffect(() => {
+    if (sf === null) document.title = 'Website not found';
     if (!sf) return;
     useSfCart.getState().useStorefront(sf.id);
     // the order was most likely placed on the Sndmart address: do not show the old cart here for days
@@ -373,16 +397,20 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
     if (sf && !sf.preview && sf.status === 'live') void useTable.getState().start(sf.id);
   }, [sf]);
 
-  // offers, ratings and the customer's own points and wishlist
-  const isLoggedIn = useSession((s) => s.isLoggedIn);
   useEffect(() => {
-    if (sf && !sf.preview) useExtras.getState().load(sf.id);
-    if (!sf) return;
-    useCompare.getState().load(sf.id);
-    let live = true;
-    supabase.rpc('get_storefront_translations', { p_storefront_id: sf.id }).then(({ data }) => { if (live) useLang.getState().setTr((data as Translations | null) ?? null); }, () => undefined);
-    return () => { live = false; };
+    if (sf) useCompare.getState().load(sf.id);
   }, [sf]);
+  // the Kannada names of a big menu: only for somebody who reads Kannada
+  const wantsKannada = useLang((s) => s.lang === 'kn' && s.has && !s.tr);
+  const siteId = sf?.id;
+  useEffect(() => {
+    if (!siteId || !wantsKannada) return;
+    let live = true;
+    supabase.rpc('get_storefront_translations', { p_storefront_id: siteId }, { get: true }).then(({ data }) => { if (live && data) useLang.getState().put(true, data as Translations); }, () => undefined);
+    return () => { live = false; };
+  }, [siteId, wantsKannada]);
+  // the customer's own points and wishlist
+  const isLoggedIn = useSession((s) => s.isLoggedIn);
   useEffect(() => {
     if (!sf || sf.preview) return;
     if (isLoggedIn) useExtras.getState().loadAccount(sf.id);
@@ -395,8 +423,10 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
   const style = useMemo(() => designStyle(sf, theme), [sf, theme]);
 
   if (!isSupabaseConfigured) return <div className="sf-empty">This website is not set up yet.</div>;
-  if (error) return <div className="sf-empty">{error}</div>;
-  if (sf === undefined || !authReady || arriving || leaving) return <CenterSpinner />;
+  if (error) return <div className="sf-empty"><ErrorCard message={error} onRetry={() => window.location.reload()} /></div>;
+  // the menu does not wait for the login check
+  if (!sf && sf !== null) return <CenterSpinner />;
+  if (sf && (arriving || leaving || (!authReady && needsHomeAddress(pathname)))) return <CenterSpinner />;
   if (sf === null)
     return (
       <div className="sf-empty">
@@ -430,11 +460,11 @@ export default function StorefrontApp({ storefrontKey }: { storefrontKey: string
               <Route path="*" element={<MenuPage />} />
             </Routes>
           </Suspense>
-          {!sf.preview && sf.status === 'live' && <OfferFollow storefrontId={sf.id} />}
-          {!sf.preview && <Branches storefrontId={sf.id} />}
+          {answer?.offers_on && sf.status === 'live' && <OfferFollow storefrontId={sf.id} />}
+          <Branches list={safeBranches(answer?.branches)} />
           {sf.badge_enabled && <PoweredBySndmart />}
           <BottomBar />
-          {!sf.preview && sf.status === 'live' && <AiHelper storefrontId={sf.id} kind={sf.kind} name={sf.vendor.name} />}
+          {answer?.ai_chat && sf.status === 'live' && <AiHelper storefrontId={sf.id} kind={sf.kind} name={sf.vendor.name} />}
           <ToastHost />
         </div>
       </PreviewContext.Provider>

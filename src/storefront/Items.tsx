@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { rupees } from './format';
 import type { MenuItem, MenuVariant, Storefront } from './api';
@@ -8,6 +8,7 @@ import { Icon } from './icons';
 import { useCanOrder, useStorefront } from './StorefrontApp';
 import { trackStep } from './track';
 import { ItemBadges, SalePrice, WishHeart } from './OffersUi';
+import { Pic } from './Pic';
 
 /** Digits for tel: / wa.me links (an Indian 10-digit number gets 91 in front for WhatsApp). */
 export const digits = (p: string) => p.replace(/\D/g, '');
@@ -19,8 +20,8 @@ export function askLink(sf: Storefront, item: { id: string; name: string }, pric
   return sf.contact.phone ? `tel:${digits(sf.contact.phone)}` : null;
 }
 
-function VegMark({ veg }: { veg: boolean | null }) {
-  if (veg === null) return null;
+function VegMark({ veg }: { veg?: boolean | null }) {
+  if (veg == null) return null;
   return <span className={`sf-veg ${veg ? 'veg' : 'nonveg'}`} aria-label={veg ? 'Veg' : 'Non-veg'} />;
 }
 
@@ -30,15 +31,15 @@ export const noticeText = (h: number | undefined) => (h ? `Made to order, needs 
 export function useItem(item: MenuItem) {
   const sf = useStorefront();
   const canOrder = useCanOrder();
-  const lines = useSfCart((s) => s.lines);
   const add = useSfCart((s) => s.add);
   const setQuantity = useSfCart((s) => s.setQuantity);
   const setNote = useSfCart((s) => s.setNote);
   const [variantId, setVariantId] = useState<string | null>(item.variants[0]?.id ?? null);
   const variant: MenuVariant | null = item.variants.find((v) => v.id === variantId) ?? null;
-  const price = variant ? variant.price : item.price;
+  const price = variant ? variant.price : item.price ?? null;
   const key = lineKey(item.id, variant?.id ?? null);
-  const line = lines.find((l) => l.key === key);
+  // only this item's own line: adding one item must not draw the whole menu again
+  const line = useSfCart((s) => s.lines.find((l) => l.key === key));
   const minQty = Math.max(1, item.min_qty ?? 1);
   const maxQty = variant ? null : item.max_qty ?? null;
   return {
@@ -105,7 +106,7 @@ export function NoteInput({ item, s }: { item: MenuItem; s: ItemState }) {
 }
 
 /** One item in the list or grid. Shops: the photo and the name open the item's own page. */
-export function ItemRow({ item, showImage = true, tile = false }: { item: MenuItem; showImage?: boolean; tile?: boolean }) {
+export const ItemRow = memo(function ItemRow({ item, showImage = true, tile = false }: { item: MenuItem; showImage?: boolean; tile?: boolean }) {
   const sf = useStorefront();
   const shop = sf.kind === 'shop';
   const s = useItem(item);
@@ -114,7 +115,7 @@ export function ItemRow({ item, showImage = true, tile = false }: { item: MenuIt
   const media = showImage && (item.image_url || tile);
   const off = s.mrp != null ? percentOff(item) : 0;
   const picture = item.image_url ? (
-    <img src={item.image_url} alt="" loading="lazy" className="sf-item-img" />
+    <Pic src={item.image_url} width={shop || tile ? 220 : 110} className="sf-item-img" />
   ) : (
     <div className="sf-item-img sf-item-tile" aria-hidden="true">
       {shop ? <Icon name={wordsFor(sf.category_key).icon} size={38} strokeWidth={1.4} /> : item.name.trim().charAt(0).toUpperCase()}
@@ -180,4 +181,4 @@ export function ItemRow({ item, showImage = true, tile = false }: { item: MenuIt
       </div>
     </div>
   );
-}
+});

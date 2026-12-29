@@ -4,7 +4,11 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "new-web-customer",
   "compatibility_date": "2026-09-01",
+  // Only /api/... runs code (worker/index.ts: the menus of the vendors' websites, kept near the visitors). Files stay plain files, without a request count.
+  "main": "./worker/index.ts",
   "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
     "directory": "./dist",
     // Unknown paths (/orders, /cart, ...) serve index.html so the app's routes work on refresh.
     "not_found_handling": "single-page-application"

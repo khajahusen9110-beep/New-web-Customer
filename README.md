@@ -152,3 +152,12 @@ To go live:
   that is not `sndmart.in`, `*.sndmart.in`, `VITE_SITE_URL` or a preview host opens as a vendor's own domain;
   `VITE_CUSTOM_DOMAIN_STOREFRONTS=false` switches that off for a deployment. On an own domain the website is shown there, but
   sign-in, checkout and orders open on the website's `sndmart.in` address (see `src/storefront/handoff.ts`).
+
+### Speed of the vendors' websites
+
+- `src/storefront/early.ts` stands in the page's head: it starts the right download (website or Sndmart app) and the website's data at once.
+- One call opens a website (`storefront_open`); a big menu comes in parts of 60 to 120 items while the customer scrolls.
+- `worker/index.ts` answers `/api/open` and `/api/menu` from Cloudflare's memory (30 seconds, up to 2 minutes while a new answer is fetched). Only `/api/*`
+  runs code and counts as a Worker request; when the free 100,000 requests of a day are used up, the page asks Supabase itself.
+- Everything public is read with GET; POST is only for orders, calls and counters.
+- `virtual:storefront-base.css` (tools/storefrontPlugin.ts) holds only the rules of `styles.css` that a vendor's website can use.

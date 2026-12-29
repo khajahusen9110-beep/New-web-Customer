@@ -24,7 +24,7 @@ interface TableState {
 }
 
 async function load(storefrontId: string, code: string): Promise<TableInfo | null> {
-  const { data, error } = await supabase.rpc('get_storefront_table', { p_storefront_id: storefrontId, p_code: code });
+  const { data, error } = await supabase.rpc('get_storefront_table', { p_storefront_id: storefrontId, p_code: code }, { get: true });
   if (error) throw new Error(errorMessage(error, 'Could not open this table. Please scan the QR code again.'));
   return (data as TableInfo | null) ?? null;
 }

@@ -7,6 +7,7 @@ import { useSession } from '../store/session';
 import { getOwnDeliveryOtp, syncRazorpayPayment } from '../lib/repository';
 import { getWebsiteOrder, type QuoteLine, type WebsiteOrder } from './api';
 import { payWebsiteOrder } from './pay';
+import { orderPollMs, usePoll } from './poll';
 import { PAID_PARAM } from './payHome';
 import { bookedLabel } from './categories';
 import { SfHeader, SfPage, useStorefront } from './StorefrontApp';
@@ -128,26 +129,25 @@ export default function OrderPage() {
   const back = params.has(PAID_PARAM);
   const waiting = order?.status === 'pending' && order.table_check === 'waiting';
 
+  // the order's page follows the order
+  usePoll(() => setReload((n) => n + 1), orderPollMs(order));
   useEffect(() => {
     let alive = true;
-    const load = () =>
-      getWebsiteOrder(id)
-        .then(async (o) => {
-          const code = o?.delivery_by === 'vendor' && !o.table_name && ['confirmed', 'preparing', 'ready', 'out_for_delivery'].includes(o.status) ? await getOwnDeliveryOtp(id) : null;
-          if (alive) {
-            setOrder(o);
-            setOtp(code);
-          }
-        })
-        .catch((e: Error) => alive && setError(e.message));
-    load();
-    // somebody walks to the table now: the answer comes soon
-    const t = setInterval(load, waiting ? 5_000 : 15_000);
+    getWebsiteOrder(id)
+      .then(async (o) => {
+        const code = o?.delivery_by === 'vendor' && !o.table_name && ['confirmed', 'preparing', 'ready', 'out_for_delivery'].includes(o.status) ? await getOwnDeliveryOtp(id) : null;
+        if (alive) {
+          setError(null);
+          setOrder(o);
+          setOtp(code);
+        }
+      })
+      // a look that fails (no signal for a moment) does not wipe the order from the page
+      .catch((e: Error) => alive && setError(e.message));
     return () => {
       alive = false;
-      clearInterval(t);
     };
-  }, [id, reload, waiting]);
+  }, [id, reload]);
 
   // back from sndmart.in/pay: Razorpay is asked once, the answer is on the page right away
   useEffect(() => {
@@ -187,8 +187,8 @@ export default function OrderPage() {
     <>
       <SfHeader title="Your order" back="/" />
       <SfPage>
-        {error ? (
-          <ErrorCard message={error} />
+        {error && !order ? (
+          <ErrorCard message={error} onRetry={() => setReload((n) => n + 1)} />
         ) : order === undefined ? (
           <CenterSpinner />
         ) : order === null ? (

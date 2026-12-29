@@ -6,10 +6,11 @@ import type { MenuItem } from './api';
 import { HIGHLIGHT_ICONS, percentOff, wordsFor } from './categories';
 import { Icon } from './icons';
 import { askLink, BuyButton, ItemRow, noticeText, NoteInput, useItem } from './Items';
-import { useMenu } from './menuStore';
+import { useProduct } from './menuStore';
 import { ItemBadges, ReviewList, SalePrice, WishHeart } from './OffersUi';
 import { bulkText, getProductReviews, rememberViewed, useExtras, type PublicReview } from './marketing';
 import { CompareToggle } from './ComparePage';
+import { Pic } from './Pic';
 import { CartBar, SfHeader, SfPage, usePreviewToken, useStorefront } from './StorefrontApp';
 
 /** Photos to swipe through; the small ones below jump to a photo. */
@@ -31,14 +32,14 @@ function Photos({ item }: { item: MenuItem }) {
     <div>
       <div className="sf-p-row" id="sf-p-row" onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
         {photos.map((src, i) => (
-          <img key={src} src={src} alt={i === 0 ? item.name : `${item.name}, photo ${i + 1}`} className="sf-p-photo" />
+          <Pic key={src} src={src} width={480} alt={i === 0 ? item.name : `${item.name}, photo ${i + 1}`} className="sf-p-photo" now={i === 0} />
         ))}
       </div>
       {photos.length > 1 && (
         <div className="sf-p-thumbs">
           {photos.map((src, i) => (
             <button key={src} className={i === at ? 'on' : ''} onClick={() => show(i)} aria-label={`Photo ${i + 1}`}>
-              <img src={src} alt="" />
+              <Pic src={src} width={80} />
             </button>
           ))}
         </div>
@@ -181,9 +182,7 @@ function Product({ item, more }: { item: MenuItem; more: MenuItem[] }) {
 export default function ProductPage() {
   const { id = '' } = useParams();
   const sf = useStorefront();
-  const { menu, error, load } = useMenu(sf.id, usePreviewToken());
-  const cat = menu?.find((c) => c.items.some((i) => i.id === id));
-  const item = cat?.items.find((i) => i.id === id);
+  const { item, more, ready, error, load } = useProduct(sf.id, usePreviewToken(), id);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [id]);
@@ -201,12 +200,12 @@ export default function ProductPage() {
       <SfPage wide>
         {error ? (
           <ErrorCard message={error} onRetry={load} />
-        ) : !menu ? (
+        ) : item ? (
+          <Product key={item.id} item={item} more={more} />
+        ) : !ready ? (
           <CenterSpinner />
-        ) : !item || !cat ? (
-          <p className="sf-muted">This item is not on the website any more.</p>
         ) : (
-          <Product key={item.id} item={item} more={cat.items.filter((i) => i.id !== item.id).slice(0, 8)} />
+          <p className="sf-muted">This item is not on the website any more.</p>
         )}
       </SfPage>
       <CartBar />

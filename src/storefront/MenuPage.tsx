@@ -1,15 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { CenterSpinner, ErrorCard } from '../components/ui';
 import { rupees } from './format';
-import type { MenuItem, SectionType, WebsiteOffer } from './api';
+import type { MenuCategory, MenuItem, SectionType, WebsiteOffer } from './api';
+import { CategorySection, jumpTo, WHOLE } from './CategorySection';
 import { useSfCart } from './cart';
 import { brandList, HIGHLIGHT_ICONS, orderSteps, percentOff, sortItems, tileIcon, wordsFor, type CategoryWords, type SortBy } from './categories';
 import { Icon } from './icons';
 import { digits, ItemRow, waNumber } from './Items';
-import { useMenu } from './menuStore';
+import { countOf } from './menuParts';
+import { useMenu, useMenuItems } from './menuStore';
 import { FlashBanner, ReviewsBlock, RewardsNote } from './OffersUi';
-import { pickItems, readRecent } from './marketing';
+import { readRecent } from './marketing';
+import { Pic } from './Pic';
 import { CartBar, canDeliver, canPickup, SfHeader, SfPage, usePreviewToken, useStorefront } from './StorefrontApp';
 import { useMyTable } from './table';
 
@@ -48,7 +51,7 @@ function Offers({ offers }: { offers: WebsiteOffer[] }) {
 }
 
 /** Jumps between categories; marks the one being read. */
-function CategoryChips({ categories }: { categories: { id: string; name: string }[] }) {
+function CategoryChips({ categories, go }: { categories: { id: string; name: string }[]; go: (id: string) => void }) {
   const [active, setActive] = useState(categories[0]?.id);
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -75,7 +78,7 @@ function CategoryChips({ categories }: { categories: { id: string; name: string 
   return (
     <div className="sf-catbar" ref={row}>
       {categories.map((c) => (
-        <button key={c.id} className={active === c.id ? 'on' : ''} onClick={() => document.getElementById(c.id)?.scrollIntoView({ behavior: 'smooth' })}>
+        <button key={c.id} className={active === c.id ? 'on' : ''} onClick={() => go(c.id)}>
           {c.name}
         </button>
       ))}
@@ -89,7 +92,7 @@ function HeroArt({ photos, words }: { photos: string[]; words: CategoryWords }) 
     return (
       <div className={`sf-collage sf-collage-${Math.min(photos.length, 4)}`} aria-hidden="true">
         {photos.slice(0, 4).map((src) => (
-          <img key={src} src={src} alt="" />
+          <Pic key={src} src={src} width={220} now />
         ))}
       </div>
     );
@@ -111,6 +114,8 @@ function HeroArt({ photos, words }: { photos: string[]; words: CategoryWords }) 
 const tileColumns = (n: number) => (n <= 4 ? n : n <= 6 || n === 9 ? 3 : 4);
 
 const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+const photoOf = (c: MenuCategory) => c.photo ?? c.items.find((i) => i.image_url)?.image_url ?? null;
+const sectionId = (c: MenuCategory) => `sf-c-${c.category_id ?? 'none'}`;
 
 /** Parts of the home page that make no sense to somebody who sits in the hotel. */
 const AT_HOME = new Set<SectionType>(['hero', 'highlights', 'steps', 'hours', 'map']);
@@ -122,32 +127,41 @@ export default function MenuPage() {
   const labels = design.labels ?? {};
   const shop = sf.kind === 'shop';
   const words = wordsFor(shop ? sf.category_key : null);
-  const { menu: loaded, error, load } = useMenu(sf.id, usePreviewToken());
+  const token = usePreviewToken();
+  const { menu: loaded, known: items, data, complete, error, load, upTo } = useMenu(sf.id, token);
+  const total = data?.total ?? 0;
   // a shop's products without a category of their own
   const menu = useMemo(() => (shop ? loaded?.map((c) => (c.category_id ? c : { ...c, category: loaded.length > 1 ? 'More products' : 'All products' })) : loaded) ?? null, [loaded, shop]);
   const [query, setQuery] = useState('');
   const [vegOnly, setVegOnly] = useState(false);
   const [brand, setBrand] = useState('');
   const [sort, setSort] = useState<SortBy>('shop');
-  const items = useMemo(() => (menu ?? []).flatMap((c) => c.items), [menu]);
-  const brands = useMemo(() => (shop ? brandList(items) : []), [shop, items]);
+  const brands = useMemo(() => (!shop ? [] : complete ? brandList(items) : data?.brands ?? []), [shop, items, complete, data]);
+  const typed = useDeferredValue(query);
+  // looking through the menu needs all of it
+  const filtering = !!typed.trim() || vegOnly || !!brand || sort !== 'shop';
+  const all = useRef(upTo);
+  all.current = upTo;
+  useEffect(() => {
+    if (filtering && data && !complete) void all.current(Infinity);
+  }, [filtering, data, complete]);
 
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = typed.trim().toLowerCase();
     if (!menu) return menu;
     if (!q && !vegOnly && !brand && sort === 'shop') return menu;
     const fits = (i: MenuItem) => (!q || `${i.name} ${i.brand ?? ''}`.toLowerCase().includes(q)) && (!vegOnly || i.is_veg === true) && (!brand || i.brand === brand);
-    const left = menu.map((c) => ({ ...c, items: c.items.filter(fits) })).filter((c) => c.items.length > 0);
+    const left: MenuCategory[] = menu.map((c) => ({ ...c, items: c.items.filter(fits), count: undefined })).filter((c) => c.items.length > 0);
     // sorted by price or discount: one list, the shop's own order of categories would hide the cheapest
     if (sort === 'shop' || left.length === 0) return left;
     return [{ category_id: 'sorted', category: brand || 'All products', items: sortItems(left.flatMap((c) => c.items), sort) }];
-  }, [menu, query, vegOnly, brand, sort]);
+  }, [menu, typed, vegOnly, brand, sort]);
 
   const featured = useMemo(() => {
-    if (!menu || design.featured_product_ids.length === 0) return [];
-    const all = new Map(menu.flatMap((c) => c.items).map((i) => [i.id, i] as const));
-    return design.featured_product_ids.map((id) => all.get(id)).filter((i): i is MenuItem => !!i);
-  }, [menu, design.featured_product_ids]);
+    if (design.featured_product_ids.length === 0) return [];
+    const by = new Map(items.map((i) => [i.id, i] as const));
+    return design.featured_product_ids.map((id) => by.get(id)).filter((i): i is MenuItem => !!i);
+  }, [items, design.featured_product_ids]);
   // the shop chose no specials: what it sells below the MRP right now
   const onOffer = useMemo(() => {
     if (!shop || featured.length > 0) return [];
@@ -156,25 +170,34 @@ export default function MenuPage() {
   }, [shop, featured, items]);
   const special = featured.length > 0 ? featured : onOffer;
   // what this phone looked at last (shops: their product pages)
-  const recent = useMemo(() => (menu ? pickItems(items, readRecent(sf.id)).slice(0, 4) : []), [menu, items, sf.id]);
+  const viewed = useMemo(() => readRecent(sf.id), [sf.id]);
+  const recent = useMenuItems(sf.id, token, viewed).items.slice(0, 4);
   const heroPhotos = useMemo(() => {
     if (!shop) return [];
-    const one = (menu ?? []).map((c) => c.items.find((i) => i.image_url)?.image_url);
+    const one = (menu ?? []).map(photoOf);
     return [...new Set([...featured.map((i) => i.image_url), ...one, ...items.map((i) => i.image_url)].filter((x): x is string => !!x))].slice(0, 4);
   }, [shop, menu, featured, items]);
 
-  const cats = useMemo(() => (shown ?? []).map((c) => ({ id: `sf-c-${c.category_id ?? 'none'}`, name: c.category })), [shown]);
-  const tiles = useMemo(() => (menu ?? []).map((c) => ({ id: `sf-c-${c.category_id ?? 'none'}`, name: c.category, photo: c.items.find((i) => i.image_url)?.image_url ?? null })), [menu]);
+  const cats = useMemo(() => (shown ?? []).map((c) => ({ id: sectionId(c), name: c.category })), [shown]);
+  const tiles = useMemo(() => (menu ?? []).map((c) => ({ id: sectionId(c), name: c.category, photo: photoOf(c) })), [menu]);
+  // a short menu is drawn at once; of a long one only what is near the screen
+  const whole = total <= WHOLE;
+  const toCategory = (id: string) => (whole ? goTo(id) : jumpTo(id));
   const openTile = (id: string) => {
     setQuery('');
     setBrand('');
     setVegOnly(false);
     setSort('shop');
     // after the full list is back on the page
-    setTimeout(() => goTo(id), 60);
+    setTimeout(() => toCategory(id), 60);
   };
   // a card without a photo gets a letter tile, but only next to cards that have photos
-  const anyPhoto = useMemo(() => !!menu?.some((c) => c.items.some((i) => i.image_url)), [menu]);
+  const anyPhoto = useMemo(() => !!menu?.some(photoOf), [menu]);
+  // the place of each category's first item in the menu, and how many are drawn right away
+  const places = useMemo(() => {
+    let n = 0;
+    return (shown ?? []).map((c) => (n += countOf(c)) - countOf(c));
+  }, [shown]);
 
   const d = sf.delivery;
   const deliveryText =
@@ -238,10 +261,10 @@ export default function MenuPage() {
                   {button}
                 </button>
               </div>
-              {heroImage ? <img src={heroImage} alt="" /> : shop ? <div className="sf-hero-side">{art}</div> : null}
+              {heroImage ? <Pic src={heroImage} width={600} now /> : shop ? <div className="sf-hero-side">{art}</div> : null}
             </section>
           );
-        return heroImage ? <img key={type} src={heroImage} alt="" className="sf-banner" /> : null;
+        return heroImage ? <Pic key={type} src={heroImage} width={600} className="sf-banner" now /> : null;
       }
       case 'featured':
         return special.length > 0 ? (
@@ -252,7 +275,7 @@ export default function MenuPage() {
                 const inside = (
                   <>
                     {i.image_url ? (
-                      <img src={i.image_url} alt="" loading="lazy" />
+                      <Pic src={i.image_url} width={160} />
                     ) : shop ? (
                       <div className="sf-item-tile sf-featured-tile" aria-hidden="true">
                         <Icon name={words.icon} size={34} strokeWidth={1.4} />
@@ -286,7 +309,7 @@ export default function MenuPage() {
               {tiles.map((t) => (
                 <button key={t.id} onClick={() => openTile(t.id)}>
                   {tileStyle === 'photo' && t.photo ? (
-                    <img src={t.photo} alt="" loading="lazy" />
+                    <Pic src={t.photo} width={160} />
                   ) : (
                     <span className="sf-tile-icon">
                       <Icon name={tileIcon(t.name, shop ? words.icon : 'Utensils')} size={tileStyle === 'chip' ? 18 : 30} strokeWidth={1.6} />
@@ -334,7 +357,7 @@ export default function MenuPage() {
             {labels.menu && <h2 className="sf-menu-title">{labels.menu}</h2>}
             {(design.show_search || (design.show_veg_filter && !shop)) && (
               <div className="sf-menu-tools">
-                {design.show_search && <input id="sf-search" type="search" className="sf-search" placeholder={shop ? words.search : 'Search the menu'} value={query} onChange={(e) => setQuery(e.target.value)} />}
+                {design.show_search && <input id="sf-search" type="search" className="sf-search" placeholder={shop ? words.search : 'Search the menu'} value={query} onFocus={() => void upTo(Infinity)} onChange={(e) => setQuery(e.target.value)} />}
                 {design.show_veg_filter && !shop && (
                   <label className="sf-veg-toggle">
                     <input type="checkbox" checked={vegOnly} onChange={(e) => setVegOnly(e.target.checked)} /> Veg only
@@ -342,7 +365,7 @@ export default function MenuPage() {
                 )}
               </div>
             )}
-            {shop && items.length >= 6 && (
+            {shop && total >= 6 && (
               <div className="sf-filters">
                 {brands.length > 0 && (
                   <select className="sf-select" value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="Brand">
@@ -356,27 +379,30 @@ export default function MenuPage() {
                   <option value="shop">Sort: shop’s order</option>
                   <option value="low">Price: low to high</option>
                   <option value="high">Price: high to low</option>
-                  {items.some((i) => percentOff(i) > 0) && <option value="offer">Biggest discount</option>}
+                  {(data?.hasOffer ?? items.some((i) => percentOff(i) > 0)) && <option value="offer">Biggest discount</option>}
                 </select>
               </div>
             )}
-            {cats.length > 1 && <CategoryChips categories={cats} />}
+            {cats.length > 1 && <CategoryChips categories={cats} go={toCategory} />}
+            {filtering && !complete && !error && <p className="sf-muted" role="status">Looking through all {shop ? 'products' : 'items'}…</p>}
             {error ? (
               <ErrorCard message={error} onRetry={load} />
             ) : !shown ? (
               <CenterSpinner />
-            ) : shown.length === 0 ? (
+            ) : shown.length === 0 ? !complete ? null : (
               <p className="sf-muted">{menu?.length ? 'Nothing found. Try another word.' : shop ? 'The shop is adding its products. Please look in again soon.' : 'No items found.'}</p>
             ) : (
               shown.map((c, n) => (
-                <section key={c.category_id ?? c.category} id={cats[n].id} className="sf-cat">
-                  <h2>{c.category}</h2>
-                  <div className="sf-cat-items">
-                    {c.items.map((i) => (
-                      <ItemRow key={i.id} item={i} showImage={showImages} tile={shop ? anyPhoto || design.menu_style === 'grid' : anyPhoto && design.menu_style === 'grid'} />
-                    ))}
-                  </div>
-                </section>
+                <CategorySection
+                  key={c.category_id ?? c.category}
+                  id={cats[n].id}
+                  cat={c}
+                  place={places[n]}
+                  whole={whole}
+                  need={upTo}
+                  showImage={showImages}
+                  tile={shop ? anyPhoto || design.menu_style === 'grid' : anyPhoto && design.menu_style === 'grid'}
+                />
               ))
             )}
           </section>
@@ -387,7 +413,7 @@ export default function MenuPage() {
             <h2>{labels.gallery || 'Gallery'}</h2>
             <div className="sf-gallery-grid">
               {design.gallery.map((src) => (
-                <img key={src} src={src} alt="" loading="lazy" />
+                <Pic key={src} src={src} width={320} />
               ))}
             </div>
           </section>

@@ -1,15 +1,16 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { CenterSpinner } from '../components/ui';
 import { toast } from '../components/ui';
 import { useSession } from '../store/session';
 import { rupees } from './format';
 import { ItemRow } from './Items';
-import { pickItems, useExtras } from './marketing';
-import { useMenu } from './menuStore';
+import { useExtras } from './marketing';
+import { useMenuItems } from './menuStore';
 import SfLogin from './SfLogin';
 import { CartBar, SfHeader, SfPage, usePreviewToken, useStorefront } from './StorefrontApp';
 
+const NONE: string[] = [];
 const KIND_TEXT: Record<string, string> = { earn: 'Order delivered', redeem: 'Spent on an order', refund: 'Order cancelled, points back', referral: 'A friend ordered with your code', adjust: 'From the shop' };
 
 /** The customer's points, referral code, wishlist and orders to rate, on this website. */
@@ -18,8 +19,7 @@ export default function AccountPage() {
   const isLoggedIn = useSession((s) => s.isLoggedIn);
   const account = useExtras((s) => s.account);
   const loadAccount = useExtras((s) => s.loadAccount);
-  const { menu } = useMenu(sf.id, usePreviewToken());
-  const items = useMemo(() => (menu ?? []).flatMap((c) => c.items), [menu]);
+  const { items: wished, ready } = useMenuItems(sf.id, usePreviewToken(), account?.wishlist ?? NONE);
 
   useEffect(() => {
     if (isLoggedIn) loadAccount(sf.id);
@@ -100,10 +100,10 @@ export default function AccountPage() {
             <h3>Your wishlist</h3>
             {account.wishlist.length === 0 ? (
               <p className="sf-muted">Tap the heart on an item to keep it here.</p>
-            ) : !menu ? (
+            ) : !ready ? (
               <CenterSpinner />
             ) : (
-              pickItems(items, account.wishlist).map((i) => <ItemRow key={i.id} item={i} />)
+              wished.map((i) => <ItemRow key={i.id} item={i} />)
             )}
           </>
         )}

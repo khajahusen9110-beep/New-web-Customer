@@ -32,10 +32,18 @@ export function translateMenu(menu: MenuCategory[], t: Translations | null | und
   }));
 }
 
-interface LangState { lang: Lang; tr: Translations | null; setLang: (l: Lang) => void; setTr: (t: Translations | null) => void }
+interface LangState {
+  lang: Lang;
+  /** the shop gave Kannada names: the switch is shown */
+  has: boolean;
+  tr: Translations | null;
+  setLang: (l: Lang) => void;
+  put: (has: boolean, tr: Translations | null) => void;
+}
 export const useLang = create<LangState>()((set) => ({
   lang: savedLang(),
+  has: false,
   tr: null,
   setLang: (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* private mode */ } set({ lang }); },
-  setTr: (tr) => set({ tr }),
+  put: (has, tr) => set({ has, tr }),
 }));

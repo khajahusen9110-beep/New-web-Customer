@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { CenterSpinner, ErrorCard } from '../components/ui';
 import { indiaTime, rupees } from './format';
 import { useSession } from '../store/session';
-import { getMyWebsiteOrders, getStorefrontMenu, getWebsiteOrder, type WebsiteOrder } from './api';
+import { getMenuItems, getMyWebsiteOrders, getWebsiteOrder, type WebsiteOrder } from './api';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '../components/ui';
 import { useSfCart } from './cart';
@@ -28,7 +28,8 @@ export default function MyOrdersPage() {
   const orderAgain = async (o: WebsiteOrder) => {
     setAgain(o.id);
     try {
-      const [full, menu] = await Promise.all([getWebsiteOrder(o.id), getStorefrontMenu(sf.id)]);
+      const full = await getWebsiteOrder(o.id);
+      const menu = await getMenuItems(sf.id, (full?.order_items ?? []).map((l) => l.product_id).filter(Boolean));
       const lines = linesFromMenu(menu, { l: (full?.order_items ?? []).filter((l) => l.product_id).map((l) => [l.product_id, l.variant_id ?? null, Math.min(Math.max(Math.round(l.quantity), 1), 50)]) });
       if (lines.length === 0) return toast('These items are not on the website any more.');
       useSfCart.getState().useStorefront(sf.id);
