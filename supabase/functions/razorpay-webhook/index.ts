@@ -6,7 +6,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // order.paid and qr_code.credited; set the same secret in Supabase secret RAZORPAY_WEBHOOK_SECRET.
 //   payment.captured / order.paid : customer checkout (razorpay order_...).
 //   qr_code.credited              : a delivery partner's door-step scan-to-pay QR (qr_...).
-//   subscription.*                : Tiffin Pickup monthly auto-pay.
+//   subscription.*                : Tiffin Pickup monthly auto-pay, and auto pay of the vendors' website plans.
 //   Orders that are not a customer order are checked against the vendor website payments (plan, AI credits).
 
 async function hmacHex(secret: string, body: string): Promise<string> {
@@ -44,6 +44,20 @@ Deno.serve(async (req) => {
     const sub = evt?.payload?.subscription?.entity;
     const rzpSubId = String(sub?.id ?? "");
     if (!rzpSubId.startsWith("sub_")) return new Response("no subscription id", { status: 200 });
+    // ---- a vendor's website plan (Growth, Pro): Sndmart-vendor- 20261231180000 ----
+    if (sub?.notes?.kind === "website_plan") {
+      const chargeAt = Number.isInteger(sub?.charge_at) ? sub.charge_at : null;
+      if (event === "subscription.charged") {
+        if (!payment || payment.status !== "captured") return new Response("not captured", { status: 200 });
+        const { data, error } = await admin.rpc("website_autopay_charged", { p_subscription_id: rzpSubId, p_payment_id: String(payment.id), p_amount_paise: payment.amount, p_charge_at: chargeAt });
+        if (error) { console.error("razorpay-webhook: website auto pay failed", error.code); return new Response("retry", { status: 500 }); }
+        if (!["paid", "already_paid"].includes(String(data))) console.error("razorpay-webhook: website auto pay not applied:", data, rzpSubId);
+        return new Response("ok", { status: 200 });
+      }
+      const { error } = await admin.rpc("website_autopay_event", { p_subscription_id: rzpSubId, p_event: event.slice("subscription.".length), p_charge_at: chargeAt });
+      if (error) { console.error("razorpay-webhook: website auto pay event failed", error.code); return new Response("retry", { status: 500 }); }
+      return new Response("ok", { status: 200 });
+    }
     // Only subscriptions this system created for a tiffin plan; anything else is ignored.
     if (sub?.notes?.kind !== "tiffin_pickup") return new Response("ignored", { status: 200 });
     if (event === "subscription.charged") {
