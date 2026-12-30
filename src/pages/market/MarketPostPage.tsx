@@ -1,7 +1,7 @@
 // Post a listing in 4 short steps: category, details + location pin, photos and proof, review and post.
 // Same flow and checks as the app's MarketPostScreen.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Camera, Check, CheckCircle2, ChevronRight, Hourglass, ImagePlus, LocateFixed, Map as MapIcon, MapPin, Upload, Video, X } from 'lucide-react';
 import { useSession } from '../../store/session';
 import {
@@ -13,6 +13,7 @@ import {
   sha256Hex, uploadMarketFile, MEDIA_BUCKET, PRIVATE_BUCKET,
 } from '../../lib/marketApi';
 import { getJobTypes, takeVoiceDraft, type VoiceJobDraft } from '../../lib/sections';
+import { postTitle } from '../../lib/marketSections';
 import { CategoryIcon, Field, Notice, PriceText, TopBar } from './parts';
 import { currentFix, type Fix } from './location';
 
@@ -23,6 +24,8 @@ interface Photo { blob: Blob; url: string }
 
 export default function MarketPostPage() {
   const navigate = useNavigate();
+  // property / item / job when opened from that section's Sell button: only its categories are offered
+  const section = useSearchParams()[0].get('section') || null;
   const { userId, selectedCity: city, deviceId } = useSession();
   const [cats, setCats] = useState<MarketCategory[]>([]);
   const [parentId, setParentId] = useState<string | null>(null);
@@ -83,7 +86,11 @@ export default function MarketPostPage() {
   }, [city?.id]);
   useEffect(() => () => { photos.forEach((p) => URL.revokeObjectURL(p.url)); if (selfie) URL.revokeObjectURL(selfie.url); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const parents = cats.filter((c) => !c.parentId);
+  const parents = cats.filter((c) => !c.parentId && (!section || c.kind === section));
+  // a section with one main group (Property, Jobs) opens straight on its types
+  useEffect(() => {
+    if (section && parentId == null && parents.length === 1) setParentId(parents[0].id);
+  }, [section, parents.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const children = cats.filter((c) => c.parentId === parentId);
   const cat = cats.find((c) => c.id === catId) ?? null;
   const isItem = cat?.kind === 'item';
@@ -187,7 +194,7 @@ export default function MarketPostPage() {
     const live = result === 'live';
     return (
       <div className="mk">
-        <TopBar title="New listing" onBack={() => navigate('/market/sell')} />
+        <TopBar title={postTitle(section)} onBack={() => navigate('/market/sell')} />
         <div className="mk-wrap mk-stack" style={{ alignItems: 'center', textAlign: 'center', paddingTop: 48 }} data-testid="market-posted">
           <span className={`mk-avatar mk-tone-${live ? 'success' : 'info'}`} style={{ width: 88, height: 88 }}>{live ? <CheckCircle2 size={44} /> : <Hourglass size={44} />}</span>
           <h1 className="mk-h1">{live ? 'Your listing is live!' : 'Sent for checking'}</h1>
@@ -203,7 +210,7 @@ export default function MarketPostPage() {
   const missing = step === 1 ? missingDetails : missingMedia;
   return (
     <div className="mk" style={{ paddingBottom: 140 }} data-testid="market-post">
-      <TopBar title="New listing" sub={`Step ${step + 1} of 4 · ${STEP_NAMES[step]}`} onBack={back} />
+      <TopBar title={postTitle(section)} sub={`Step ${step + 1} of 4 · ${STEP_NAMES[step]}`} onBack={back} />
       <div className="mk-wrap">
         <div className="mk-stepbar">
           {STEP_NAMES.map((n, i) => (
@@ -213,8 +220,12 @@ export default function MarketPostPage() {
 
         {step === 0 && (
           <div className="mk-stack">
-            <h1 className="mk-h1">What are you posting?</h1>
-            <Notice tone="info" icon={<LocateFixed size={18} />} text="Stand near the item or property when you post. Your phone location must match." />
+            <h1 className="mk-h1">{section === 'item' ? 'What are you selling?' : section === 'property' ? 'What kind of property?' : section === 'job' ? 'What kind of job?' : 'What are you posting?'}</h1>
+            <Notice tone="info" icon={<LocateFixed size={18} />} text={
+              section === 'item' ? 'Stand near the item when you post. Your phone location must match.'
+                : section === 'property' ? 'Stand at the property when you post. Your phone location must match.'
+                  : section === 'job' ? 'Post from your shop or work place. Your phone location must match.'
+                    : 'Stand near the item or property when you post. Your phone location must match.'} />
             <div className="mk-cats">
               {parents.map((p) => (
                 <button key={p.id} className={`mk-cat${parentId === p.id ? ' on' : ''}`} onClick={() => {

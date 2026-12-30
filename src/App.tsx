@@ -62,6 +62,8 @@ const PrivacyPage = lazy(() => import('./pages/LegalPages').then((m) => ({ defau
 const TermsPage = lazy(() => import('./pages/LegalPages').then((m) => ({ default: m.TermsPage })));
 const DeleteAccountPage = lazy(() => import('./pages/DeleteAccountPage'));
 const MarketHomePage = lazy(() => import('./pages/market/MarketHomePage'));
+// Property and Second-hand have their own pages; /market/s/job and others keep the Marketplace page
+const MarketSectionPage = lazy(() => import('./pages/market/SectionRoute'));
 const DealsHomePage = lazy(() => import('./pages/deals/DealsPages').then((m) => ({ default: m.DealsHomePage })));
 const DealsListPage = lazy(() => import('./pages/deals/DealsPages').then((m) => ({ default: m.DealsListPage })));
 const DealDetailPage = lazy(() => import('./pages/deals/DealsPages').then((m) => ({ default: m.DealDetailPage })));
@@ -385,7 +387,7 @@ export default function App() {
             }
           >
             <Route path="/market" element={<MarketHomePage />} />
-            <Route path="/market/s/:section" element={<MarketHomePage />} />
+            <Route path="/market/s/:section" element={<MarketSectionPage />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/search" element={<HubSearchPage />} />
             <Route path="/market/offers" element={<MarketOffersPage />} />

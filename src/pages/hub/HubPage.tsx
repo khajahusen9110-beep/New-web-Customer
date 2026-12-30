@@ -135,7 +135,7 @@ function SectionGrid({ tiles, photos, onOpen }: { tiles: Tiles; photos: Record<s
   if (tiles.stores) list.push({ s: 'stores', emoji: '🛒', title: tiles.storesAreShops ? 'Stores' : 'Grocery', sub: 'Kirana, sabzi', bg: '#e3f5e8' });
   if (tiles.market) {
     list.push({ s: 'jobs', emoji: '💼', title: 'Jobs', sub: 'Work near you', bg: '#ddeffc', tag: 'NEW' });
-    list.push({ s: 'property', emoji: '🏠', title: 'Property', sub: 'Rent, PG, plots', bg: '#fff2d6' });
+    list.push({ s: 'property', emoji: '🏠', title: 'Property', sub: 'Rent, buy, plots', bg: '#fff2d6' });
     list.push({ s: 'second', emoji: '♻️', title: 'Second-hand', sub: 'Buy & sell', bg: '#e9e3ff' });
   }
   if (tiles.helper) list.push({ s: 'helper', emoji: '🧰', title: 'Helper', sub: 'Quick help', bg: '#e0e2ec' });
@@ -418,20 +418,17 @@ function MarketPreview({ kind, cityId, onAll }: { kind: 'property' | 'item'; cit
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const cats = await getCategories().catch(() => []);
-      // Property has one main category; Second-hand has several (vehicles, mobiles, furniture...)
-      const parents = cats.filter((c) => !c.parentId && c.kind === kind);
-      const parent = parents.length === 1 ? parents[0] : null;
+      // only this section's posts (Property, or Second-hand with its many groups)
       const fix = lastFix.value;
-      const r = await getNearby({ cityId, lat: fix?.lat ?? null, lng: fix?.lng ?? null, radiusKm: 30, categoryId: parent?.id ?? null, query: '', sort: fix ? 'nearest' : 'newest', limit: parent ? 10 : 30 }).catch(() => ({ items: [] as MarketListing[], total: 0 }));
-      if (alive) setList(r.items.filter((l) => l.kind === kind).slice(0, 6));
+      const r = await getNearby({ cityId, lat: fix?.lat ?? null, lng: fix?.lng ?? null, radiusKm: 30, categoryId: null, query: '', sort: fix ? 'nearest' : 'newest', limit: 10, kind }).catch(() => ({ items: [] as MarketListing[], total: 0 }));
+      if (alive) setList(r.items.filter((l) => !l.kind || l.kind === kind).slice(0, 6));
     })();
     return () => { alive = false; };
   }, [cityId, kind]);
   const isProp = kind === 'property';
   return (
     <section>
-      <Head title={isProp ? 'Property' : 'Second-hand'} sub={isProp ? 'Rent, PG, plots and houses' : 'Buy and sell in your city'} action="See all" onAction={onAll} />
+      <Head title={isProp ? 'Property' : 'Second-hand'} sub={isProp ? 'Rent, buy, PG and plots' : 'Buy and sell in your city'} action="See all" onAction={onAll} />
       {!list ? <SkRow /> : list.length === 0 ? (
         <Invite
           emoji={isProp ? '🏠' : '♻️'}

@@ -110,7 +110,7 @@ export async function getCategories(): Promise<MarketCategory[]> {
   if (categoriesCache) return categoriesCache;
   const { data, error } = await supabase
     .from('mp_categories')
-    .select('id,parent_id,name_en,listing_kind,min_price,sort_order,image_path')
+    .select('id,parent_id,slug,name_en,listing_kind,min_price,sort_order,image_path')
     .order('sort_order', { ascending: true });
   if (error) fail(error, 'Could not load');
   categoriesCache = rows(data).map((o) => ({
@@ -120,6 +120,7 @@ export async function getCategories(): Promise<MarketCategory[]> {
     kind: str(o, 'listing_kind') ?? '',
     minPrice: num(o, 'min_price') ?? 0,
     imageUrl: str(o, 'image_path') ? publicUrl(MEDIA_BUCKET, String(o.image_path)) : null,
+    slug: str(o, 'slug'),
   }));
   return categoriesCache;
 }
@@ -172,7 +173,19 @@ function parseNearbyRow(o: Row): MarketListing {
     sellerType: str(o, 'seller_type'),
     expiresAt: null,
     categoryId: str(o, 'category_id'),
+    publishedAt: str(o, 'published_at'),
+    attrs: attrsOf(o.attributes),
   };
+}
+
+/** The post's details as plain text values; empty ones are left out. */
+function attrsOf(v: unknown): Record<string, string> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  return Object.fromEntries(
+    Object.entries(v as Record<string, unknown>)
+      .map(([k, x]) => [k, x == null ? '' : String(x)] as [string, string])
+      .filter(([, x]) => x.trim() !== ''),
+  );
 }
 
 export async function getNearby(p: {
@@ -186,31 +199,40 @@ export async function getNearby(p: {
   offset?: number;
   limit?: number;
   filter?: MarketFilter | null;
+  /** property / item / job: only that section's posts. An older server does not know it; then the page filters itself. */
+  kind?: string | null;
 }): Promise<{ items: MarketListing[]; total: number }> {
   const f = p.filter;
   const on = f ? filterArgsOn(f) : false;
   const attrs = on && f ? Object.fromEntries(Object.entries(f.attrs).filter(([, v]) => v.length > 0)) : {};
-  const d = await rpc(
-    'mp_nearby_listings',
-    {
-      p_city_id: p.cityId,
-      p_lat: p.lat,
-      p_lng: p.lng,
-      p_radius_km: p.radiusKm,
-      p_category_id: p.categoryId,
-      p_query: p.query,
-      p_sort: p.sort,
-      p_limit: p.limit ?? 20,
-      p_offset: p.offset ?? 0,
-      p_min_price: on && f ? f.minPrice : null,
-      p_max_price: on && f ? f.maxPrice : null,
-      p_attrs: on && Object.keys(attrs).length ? attrs : null,
-      p_seller_type: on && f ? f.sellerType : null,
-    },
-    'Could not load posts',
-  );
+  const args = {
+    p_city_id: p.cityId,
+    p_lat: p.lat,
+    p_lng: p.lng,
+    p_radius_km: p.radiusKm,
+    p_category_id: p.categoryId,
+    p_query: p.query,
+    p_sort: p.sort,
+    p_limit: p.limit ?? 20,
+    p_offset: p.offset ?? 0,
+    p_min_price: on && f ? f.minPrice : null,
+    p_max_price: on && f ? f.maxPrice : null,
+    p_attrs: on && Object.keys(attrs).length ? attrs : null,
+    p_seller_type: on && f ? f.sellerType : null,
+  };
+  let kindOnServer = !!p.kind;
+  let d: unknown;
+  if (p.kind) {
+    try {
+      d = await rpc('mp_nearby_listings', { ...args, p_listing_kind: p.kind }, 'Could not load posts');
+    } catch {
+      kindOnServer = false;
+    }
+  }
+  if (!kindOnServer) d = await rpc('mp_nearby_listings', args, 'Could not load posts');
   const list = rows(d);
-  return { items: list.map(parseNearbyRow), total: list.length ? Number(list[0].total_count ?? list.length) : 0 };
+  const items = list.map(parseNearbyRow).filter((l) => !p.kind || kindOnServer || !l.kind || l.kind === p.kind);
+  return { items, total: list.length ? Math.max(items.length, kindOnServer ? Number(list[0].total_count ?? list.length) : items.length) : 0 };
 }
 
 const DETAIL_COLS =

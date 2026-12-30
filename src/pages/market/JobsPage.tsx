@@ -147,13 +147,13 @@ export default function JobsPage() {
       </div>
 
       {tab !== 'government' && (
-        <button className="mk-btn primary jb-fab" onClick={() => (!userId ? navigate('/auth') : tab === 'local' ? setVoice(true) : navigate('/market/sell'))}>
+        <button className="mk-btn primary jb-fab" onClick={() => (!userId ? navigate('/auth') : tab === 'local' ? setVoice(true) : navigate('/market/sell?section=job&auto=1'))}>
           {tab === 'local' ? <><Mic size={20} /> Post work · bolkar</> : <><Plus size={20} /> Post a job</>}
         </button>
       )}
       <GovtSheet g={openGovt} onClose={() => setOpenGovt(null)} onReport={() => navigate('/help')} />
-      <VoiceSheet open={voice} localCats={localCats} onClose={() => setVoice(false)} onType={() => { setVoice(false); navigate('/market/sell'); }}
-        onUse={(d) => { setVoice(false); putVoiceDraft(d); navigate('/market/sell'); }} />
+      <VoiceSheet open={voice} localCats={localCats} onClose={() => setVoice(false)} onType={() => { setVoice(false); navigate('/market/sell?section=job&auto=1'); }}
+        onUse={(d) => { setVoice(false); putVoiceDraft(d); navigate('/market/sell?section=job&auto=1'); }} />
     </div>
   );
 }
