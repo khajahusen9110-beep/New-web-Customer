@@ -5,11 +5,11 @@ import { mergeTilePhotos, tilePhotoKey } from '../src/lib/hubTiles.ts';
 
 test('a city photo wins over the every-city photo', () => {
   const m = mergeTilePhotos([
-    { section: 'jobs', image_url: 'https://cdn.example/all.jpg', city_id: null },
-    { section: 'jobs', image_url: 'https://cdn.example/city.jpg', city_id: 'c1' },
+    { section: 'property', image_url: 'https://cdn.example/all.jpg', city_id: null },
+    { section: 'property', image_url: 'https://cdn.example/city.jpg', city_id: 'c1' },
     { section: 'food', image_url: 'https://cdn.example/food.jpg', city_id: null },
   ]);
-  assert.equal(m.jobs, 'https://cdn.example/city.jpg');
+  assert.equal(m.property, 'https://cdn.example/city.jpg');
   assert.equal(m.food, 'https://cdn.example/food.jpg');
 });
 
@@ -19,5 +19,5 @@ test('only https photos are used', () => {
 
 test('second-hand key', () => {
   assert.equal(tilePhotoKey('second'), 'second_hand');
-  assert.equal(tilePhotoKey('jobs'), 'jobs');
+  assert.equal(tilePhotoKey('property'), 'property');
 });

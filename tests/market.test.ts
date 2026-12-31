@@ -2,7 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applicationStatusText,
   attrLabel,
   attrValue,
   dHash,
@@ -117,8 +116,6 @@ test('statuses and their notes', () => {
   assert.equal(listingStatusNote({ status: 'rejected', needsConfirmation: false, reviewReason: 'Blurry photos.' }), 'Not approved: Blurry photos. Fix it and post again.');
   assert.deepEqual(offerTag({ status: 'pending', isMine: false }), ['Waiting for you', 'warn']);
   assert.deepEqual(offerTag({ status: 'pending', isMine: true }), ['Waiting for reply', 'neutral']);
-  assert.deepEqual(applicationStatusText('applied', true), ['New', 'info']);
-  assert.deepEqual(applicationStatusText('rejected', false), ['Not selected', 'neutral']);
 });
 
 test('ends soon only for live posts in the last 3 days', () => {
@@ -140,11 +137,9 @@ test('filters: count, server sort and when new arguments are sent', () => {
   assert.equal(filterCount(g), 3);
   assert.equal(filterArgsOn(g), true);
   assert.equal(filterArgsOn({ ...f, radiusKm: 3, sort: 'newest' }), false);
-  assert.equal(pricePresets('job', false)[0][0], 'Up to ₹10,000');
   assert.equal(pricePresets('property', true)[3][1], 4_000_000);
   const fields = filterableFields([
     { key: 'bhk', label: 'BHK', type: 'select', options: ['1 BHK', '2 BHK'], required: true, placeholder: null },
-    { key: 'employer_name', label: 'Employer', type: 'select', options: ['a', 'b'], required: false, placeholder: null },
     { key: 'note', label: 'Note', type: 'text', options: [], required: false, placeholder: null },
     { key: 'parking', label: 'Parking', type: 'yesno', options: [], required: false, placeholder: null },
   ]);

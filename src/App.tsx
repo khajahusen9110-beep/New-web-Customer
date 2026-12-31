@@ -36,7 +36,6 @@ import HomePage from './pages/HomePage';
 // (and the main tabs are prefetched once the browser is idle, see prefetchTabs).
 const HubPage = lazy(() => import('./pages/hub/HubPage'));
 const HubSearchPage = lazy(() => import('./pages/hub/HubSearchPage'));
-const JobsPage = lazy(() => import('./pages/market/JobsPage'));
 const LocationOnboardingPage = lazy(() => import('./pages/LocationOnboardingPage'));
 const HotelMenuPage = lazy(() => import('./pages/HotelMenuPage'));
 const CartPage = lazy(() => import('./pages/CartPage'));
@@ -368,7 +367,10 @@ export default function App() {
           </Route>
           {/* Online Deals was removed (31 Dec 2026): old shared /deals links open the home page. */}
           <Route path="/deals/*" element={<Navigate to="/" replace />} />
-          {/* Marketplace: houses for rent, jobs and more, same as the app's Market tab. sndmart.in/market/<id> is the link people share. */}
+          {/* Jobs was removed too: old shared /jobs and /market/s/job links open the home page. */}
+          <Route path="/jobs/*" element={<Navigate to="/" replace />} />
+          <Route path="/market/s/job" element={<Navigate to="/" replace />} />
+          {/* Marketplace: houses for rent, second-hand items and more, same as the app's Market tab. sndmart.in/market/<id> is the link people share. */}
           <Route
             element={
               <RequireOnboarded>
@@ -378,7 +380,6 @@ export default function App() {
           >
             <Route path="/market" element={<MarketHomePage />} />
             <Route path="/market/s/:section" element={<MarketHomePage />} />
-            <Route path="/jobs" element={<JobsPage />} />
             <Route path="/search" element={<HubSearchPage />} />
             <Route path="/market/offers" element={<MarketOffersPage />} />
             <Route path="/market/saved" element={<MarketSavedPage />} />

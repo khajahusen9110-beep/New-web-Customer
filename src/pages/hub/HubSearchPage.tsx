@@ -1,4 +1,4 @@
-// One search for the whole site: dishes, shop products, Market posts and government jobs, grouped by section.
+// One search for the whole site: dishes, shop products and Market posts, grouped by section.
 // Each section is asked at the same time; a section that fails or has nothing is left out.
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -8,14 +8,13 @@ import { searchHotelDishes } from '../../lib/repository';
 import { getCustomerLocation, getStoresConfig, searchStoreProducts } from '../../lib/stores';
 import { getNearby } from '../../lib/marketApi';
 import { distanceText, marketRupees } from '../../lib/market';
-import { getGovtJobs } from '../../lib/sections';
 import { EmptyState } from '../market/parts';
 import { lastFix } from '../market/location';
 import '../../market.css';
 import './hub.css';
 
-type Group = 'food' | 'stores' | 'market' | 'govt';
-const LABEL: Record<Group, string> = { food: '🍛 Food', stores: '🛒 Stores', market: '🧭 Jobs, homes & items', govt: '🏛️ Government jobs' };
+type Group = 'food' | 'stores' | 'market';
+const LABEL: Record<Group, string> = { food: '🍛 Food', stores: '🛒 Stores', market: '🧭 Homes & items' };
 interface Hit { id: string; title: string; sub: string; price: string | null; image: string | null; emoji: string; go: string }
 
 export default function HubSearchPage() {
@@ -37,8 +36,7 @@ export default function HubSearchPage() {
     const t = setTimeout(async () => {
       setLoading(true);
       const fix = lastFix.value;
-      const words = query.toLowerCase();
-      const [food, stores, market, govt] = await Promise.all([
+      const [food, stores, market] = await Promise.all([
         searchHotelDishes(cityId, query, 20).then((list) => list.filter((p) => p.vendorId).map<Hit>((p) => ({
           id: p.id, title: p.name, sub: [p.vendorName, p.hotelOpen === false ? 'closed now' : null].filter(Boolean).join(' · '), price: marketRupees(p.effectivePrice),
           image: p.imageUrl ?? null, emoji: '🍛', go: `/hotel/${p.vendorId}?name=${encodeURIComponent(p.vendorName ?? 'Hotel')}`,
@@ -54,18 +52,14 @@ export default function HubSearchPage() {
         getNearby({ cityId, lat: fix?.lat ?? null, lng: fix?.lng ?? null, radiusKm: 30, categoryId: null, query, sort: fix ? 'nearest' : 'newest', limit: 20 })
           .then((r) => r.items.map<Hit>((l) => ({
             id: l.id, title: l.title, sub: [l.categoryName, l.locality, l.distanceKm != null ? distanceText(l.distanceKm) : null].filter(Boolean).join(' · '),
-            price: marketRupees(l.price, l.period), image: l.coverUrl, emoji: l.kind === 'job' ? '💼' : l.kind === 'property' ? '🏠' : '♻️', go: `/market/${l.id}`,
+            price: marketRupees(l.price, l.period), image: l.coverUrl, emoji: l.kind === 'property' ? '🏠' : '♻️', go: `/market/${l.id}`,
           }))).catch(() => []),
-        getGovtJobs(cityId).then((g) => g.filter((x) => [x.title, x.department, x.scope].some((s) => s.toLowerCase().includes(words))).map<Hit>((x) => ({
-          id: x.id, title: x.title, sub: `${x.department} · last date ${x.lastDate}`, price: null, image: null, emoji: '🏛️', go: '/jobs?tab=government',
-        }))).catch(() => []),
       ]);
       if (!alive) return;
       const next: Partial<Record<Group, Hit[]>> = {};
       if (food.length) next.food = food;
       if (stores.length) next.stores = stores;
       if (market.length) next.market = market;
-      if (govt.length) next.govt = govt;
       setRes(next);
       setOnly((o) => (o && !next[o] ? null : o));
       setLoading(false);
@@ -91,7 +85,7 @@ export default function HubSearchPage() {
         <div className="hs-top">
           <button className="mk-ibtn" aria-label="Back" onClick={() => navigate(-1)}><ArrowLeft size={22} /></button>
           <div className="hs-box">
-            <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search food, shops, jobs, homes" enterKeyHint="search" aria-label="Search everything" />
+            <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search food, shops, homes, items" enterKeyHint="search" aria-label="Search everything" />
             {q ? <button className="mk-ibtn" aria-label="Clear" onClick={() => setQ('')}><X size={18} /></button>
               : <button className="mk-ibtn" aria-label="Speak" onClick={listen}><Mic size={20} color="var(--mk-brand)" /></button>}
           </div>
@@ -105,7 +99,7 @@ export default function HubSearchPage() {
         {q.trim().length < 2 ? (
           <div style={{ marginTop: 12 }}>
             <p className="mk-cap">Try</p>
-            <div className="mk-chips">{['Biryani', 'Milk', 'Driver', '2 BHK', 'Bike'].map((w) => <button key={w} className="mk-pill" onClick={() => setQ(w)}>{w}</button>)}</div>
+            <div className="mk-chips">{['Biryani', 'Milk', '2 BHK', 'Bike'].map((w) => <button key={w} className="mk-pill" onClick={() => setQ(w)}>{w}</button>)}</div>
           </div>
         ) : loading && total === 0 ? (
           [0, 1, 2, 3].map((i) => <div key={i} className="hub-card sk" style={{ height: 64, marginTop: 10 }} />)

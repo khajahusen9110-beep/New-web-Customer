@@ -9,8 +9,6 @@ import {
   PHOTO_QUALITIES,
   dHash,
   filterArgsOn,
-  type MarketApplicant,
-  type MarketApplication,
   type MarketBlocked,
   type MarketCategory,
   type MarketDetail,
@@ -590,42 +588,6 @@ export async function getSellerCard(sellerId: string): Promise<MarketSellerCard 
 
 export async function getMyBlocks(): Promise<MarketBlocked[]> {
   return rows(await rpc('mp_my_blocks', {}, 'Could not load')).map((o) => ({ id: String(o.blocked_id), name: str(o, 'display_name') ?? 'Seller' }));
-}
-
-// ----------------------------------------------------------------------------- jobs
-
-export const applyJob = (listingId: string, name: string, phone: string | null, experience: string | null, note: string | null) =>
-  rpc('mp_apply_job', { p_listing_id: listingId, p_name: name.trim(), p_phone: phone || null, p_experience: experience || null, p_note: note?.trim() || null });
-export const withdrawApplication = (id: string) => rpc('mp_withdraw_application', { p_id: id });
-export const setApplicationStatus = (id: string, status: string) => rpc('mp_set_application_status', { p_id: id, p_status: status });
-
-export async function getMyApplicationStatus(listingId: string, userId: string): Promise<string | null> {
-  const { data } = await supabase.from('mp_applications').select('status').eq('listing_id', listingId).eq('applicant_id', userId).maybeSingle();
-  return (data as Row | null) ? str(data as Row, 'status') : null;
-}
-
-export async function getJobApplicants(listingId: string): Promise<MarketApplicant[]> {
-  return rows(await rpc('mp_job_applicants', { p_listing_id: listingId }, 'Could not load')).map((o) => ({
-    id: String(o.id), name: str(o, 'name') ?? '', phone: str(o, 'phone') ?? '', experience: str(o, 'experience'), note: str(o, 'note'),
-    status: str(o, 'status') ?? 'applied', isNew: bool(o, 'is_new'), createdAt: str(o, 'created_at') ?? '',
-  }));
-}
-
-/** listing id -> [applied, new] for my own jobs. */
-export async function getApplicantCounts(): Promise<Record<string, [number, number]>> {
-  try {
-    return Object.fromEntries(rows(await rpc('mp_job_applicant_counts')).map((o) => [String(o.listing_id), [Number(o.total ?? 0), Number(o.new_count ?? 0)]]));
-  } catch {
-    return {};
-  }
-}
-
-export async function getMyApplications(): Promise<MarketApplication[]> {
-  return rows(await rpc('mp_my_applications', {}, 'Could not load')).map((o) => ({
-    id: String(o.id), listingId: String(o.listing_id), title: str(o, 'title') ?? '', employerName: str(o, 'employer_name'),
-    salary: num(o, 'salary') ?? 0, period: str(o, 'price_period') ?? 'month', locality: str(o, 'locality'),
-    listingStatus: str(o, 'listing_status') ?? '', status: str(o, 'status') ?? '', employerPhone: str(o, 'employer_phone'), createdAt: str(o, 'created_at') ?? '',
-  }));
 }
 
 // ----------------------------------------------------------------------------- uploads and photos

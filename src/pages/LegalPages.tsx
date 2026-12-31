@@ -54,7 +54,7 @@ export function PrivacyPage() {
         <li><strong>Account:</strong> your mobile number (used to log in with a one-time code), your name, and your email if you add one.</li>
         <li><strong>Addresses and location:</strong> the delivery addresses you save, and your phone's location when you allow it, to find your city, show nearby shops and the distance to marketplace posts, and to deliver your order.</li>
         <li><strong>Orders and payments:</strong> what you order, from which shop, amounts, coupons, wallet cashback and delivery details. Online payments are handled by Razorpay; we never see or store your card, UPI PIN or bank login.</li>
-        <li><strong>Marketplace:</strong> the posts, photos and videos you upload, offers and job applications you send, and, if you become a seller, the selfie video and ID proof you submit for checking. A post shows an approximate location (about 500 m), never your exact address.</li>
+        <li><strong>Marketplace:</strong> the posts, photos and videos you upload, offers you send, and, if you become a seller, the selfie video and ID proof you submit for checking. A post shows an approximate location (about 500 m), never your exact address.</li>
         <li><strong>Helper bookings:</strong> the job details, photos and contact number you give for a booking.</li>
         <li><strong>Device and usage:</strong> a notification token so we can send order updates, app crash reports, and which screens and features are used, so we can fix problems and improve Sndmart.</li>
         <li><strong>Messages and calls with us:</strong> what you send our support on WhatsApp or email. Calls between you, a shop or a delivery partner may go through a masked number so neither side sees the other's real number.</li>
@@ -118,7 +118,7 @@ export function TermsPage() {
       <p>
         Sndmart connects you with local shops, restaurants, delivery partners and helpers in your city. Products and food are sold by the
         shop or restaurant; we take the order, collect payment where you pay online, and arrange delivery. The Marketplace lets people
-        post items, property, vehicles and jobs; deals there are between the buyer and the seller.
+        post items, property and vehicles; deals there are between the buyer and the seller.
       </p>
 
       <h2>Your account</h2>

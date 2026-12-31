@@ -63,7 +63,7 @@ export interface MarketListing {
   photoCount: number;
   sellerType: string | null;
   expiresAt: string | null;
-  /** The post's own (leaf) category, so Jobs can tell local work from private jobs. */
+  /** The post's own (leaf) category. */
   categoryId?: string | null;
 }
 
@@ -106,11 +106,6 @@ export interface MarketSeller { status: string; displayName: string; rejectionRe
 export interface MarketSellerCard {
   name: string; sellerType: string; verified: boolean; memberSince: string | null; ratingAvg: number | null;
   ratingCount: number; livePosts: number; soldPosts: number; badges: string[];
-}
-export interface MarketApplicant { id: string; name: string; phone: string; experience: string | null; note: string | null; status: string; isNew: boolean; createdAt: string }
-export interface MarketApplication {
-  id: string; listingId: string; title: string; employerName: string | null; salary: number; period: string;
-  locality: string | null; listingStatus: string; status: string; employerPhone: string | null; createdAt: string;
 }
 export interface MarketStat {
   listingId: string; title: string; status: string; price: number; featured: boolean;
@@ -177,7 +172,7 @@ export function memberSince(iso?: string | null): string | null {
 }
 
 export function sellerTypeLabel(t?: string | null): string {
-  return t === 'owner' ? 'Owner' : t === 'broker' ? 'Broker' : t === 'employer' ? 'Employer' : 'Person';
+  return t === 'owner' ? 'Owner' : t === 'broker' ? 'Broker' : 'Person';
 }
 
 export function ratingText(avg: number | null, count: number): string | null {
@@ -323,17 +318,6 @@ export function offerTag(o: Pick<MarketOffer, 'status' | 'isMine'>): [string, To
   }
 }
 
-export function applicationStatusText(status: string, employerSide: boolean): [string, Tone] {
-  switch (status) {
-    case 'applied': return [employerSide ? 'New' : 'Applied', 'info'];
-    case 'shortlisted': return ['Shortlisted', 'success'];
-    case 'hired': return ['Hired', 'success'];
-    case 'rejected': return [employerSide ? 'Not picked' : 'Not selected', 'neutral'];
-    case 'withdrawn': return ['Withdrawn', 'neutral'];
-    default: return [status, 'neutral'];
-  }
-}
-
 /** "2026-12-10: Posted at ₹7000" -> date and readable text. */
 export function historyLine(text: string): { date: string; body: string } {
   const m = /^(\d{4}-\d{2}-\d{2}): (.*)$/.exec(text);
@@ -372,24 +356,22 @@ export function filterArgsOn(f: MarketFilter): boolean {
   return f.minPrice != null || f.maxPrice != null || f.sellerType != null || Object.values(f.attrs).some((v) => v.length > 0);
 }
 
-/** Price steps that make sense for rent, salary or a sale. */
+/** Price steps that make sense for rent or a sale. */
 export function pricePresets(kind: string | null | undefined, isSale: boolean): [string, number | null, number | null][] {
-  if (kind === 'job') return [['Up to ₹10,000', null, 10_000], ['₹10,000 - 15,000', 10_000, 15_000], ['₹15,000 - 25,000', 15_000, 25_000], ['₹25,000+', 25_000, null]];
   if (isSale) return [['Up to ₹5 lakh', null, 500_000], ['₹5 - 15 lakh', 500_000, 1_500_000], ['₹15 - 40 lakh', 1_500_000, 4_000_000], ['₹40 lakh+', 4_000_000, null]];
   if (kind === 'item') return [['Up to ₹5,000', null, 5_000], ['₹5,000 - 20,000', 5_000, 20_000], ['₹20,000 - 50,000', 20_000, 50_000], ['₹50,000+', 50_000, null]];
   return [['Up to ₹3,000', null, 3_000], ['₹3,000 - 6,000', 3_000, 6_000], ['₹6,000 - 10,000', 6_000, 10_000], ['₹10,000+', 10_000, null]];
 }
 
-/** Only short pick-one questions make good filters (BHK, furnishing, shift). */
+/** Only short pick-one questions make good filters (BHK, furnishing). */
 export function filterableFields(fields: MarketField[]): MarketField[] {
-  return fields.filter((f) => ((f.type === 'select' && f.options.length >= 2 && f.options.length <= 10) || f.type === 'yesno') && f.key !== 'employer_name');
+  return fields.filter((f) => (f.type === 'select' && f.options.length >= 2 && f.options.length <= 10) || f.type === 'yesno');
 }
 
-export const SELLER_TYPES: [string, string][] = [['owner', 'Owner'], ['broker', 'Broker'], ['employer', 'Employer'], ['individual', 'Person']];
+export const SELLER_TYPES: [string, string][] = [['owner', 'Owner'], ['broker', 'Broker'], ['individual', 'Person']];
 export const DISTANCES = [1, 3, 5, 10, 25];
 export const SORTS: [string, string][] = [['auto', 'Best match'], ['newest', 'Newest'], ['price_low', 'Lowest price'], ['price_high', 'Highest price']];
-export const SEARCH_IDEAS = ['2 BHK', '1 BHK', 'Shop', 'PG', 'Plot', 'Driver', 'Hotel', 'Delivery'];
-export const EXPERIENCE_CHOICES = ['Fresher', '1-3 years', '3+ years'];
+export const SEARCH_IDEAS = ['2 BHK', '1 BHK', 'Shop', 'PG', 'Plot', 'Bike', 'Mobile', 'Sofa'];
 
 export const REPORT_REASONS: [string, string][] = [
   ['scam', 'Looks like a scam'], ['fake', 'Fake or not real'], ['wrong_info', 'Wrong information'],
@@ -426,7 +408,7 @@ const ERRORS: Record<string, string> = {
   PHONE_REQUIRED: 'Enter your 10 digit phone number.',
   OFFER_NOT_ACCEPTED: 'The offer must be accepted first.',
   OFFER_LIMIT: 'Too many offers on this listing.',
-  PHOTOS_REQUIRED: 'Add at least 2 photos of the item (1 photo for a job).',
+  PHOTOS_REQUIRED: 'Add at least 2 photos of the item.',
   VIDEO_REQUIRED: 'Record a short video that explains the item.',
   UNLOCK_PAYMENT_REQUIRED: "Pay the small unlock fee to see the seller's number.",
   UNLOCK_NOT_REQUIRED: 'No fee is needed. Open the phone number from My offers.',
@@ -445,14 +427,7 @@ const ERRORS: Record<string, string> = {
   BAD_PATH: 'Upload did not finish. Please try again.',
   CITY_NOT_FOUND: 'Pick your city first.',
   ORDER_MISMATCH: 'Payment did not match. If money was taken, contact Sndmart support.',
-  NOT_A_JOB: 'This post is not a job.',
-  USE_APPLY: 'This is a job. Tap Apply instead of making an offer.',
-  ALREADY_APPLIED: 'You already applied for this job.',
-  TOO_MANY_APPLICATIONS: 'You applied for many jobs today. Try again tomorrow.',
-  APPLICATION_CLOSED: 'This application is already closed.',
-  APPLICATION_NOT_FOUND: 'This application is not there any more.',
   NAME_REQUIRED: 'Enter your name.',
-  BAD_STATUS: 'Could not change this application.',
   NOT_YET: 'You can renew this post a few days before it ends.',
   SAVED_LIMIT: 'You can keep 10 alerts. Remove one in Saved.',
 };
