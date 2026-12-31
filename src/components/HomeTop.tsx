@@ -1,8 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, BadgePercent, Bell, ChevronDown, Handshake, MapPin, Menu, MessageCircle, Search, ShoppingCart, SlidersHorizontal, UtensilsCrossed, Wrench, X } from 'lucide-react';
+import { ArrowLeft, Bell, ChevronDown, Handshake, MapPin, Menu, MessageCircle, Search, ShoppingCart, SlidersHorizontal, UtensilsCrossed, Wrench, X } from 'lucide-react';
 import { isMarketEnabled } from '../lib/marketApi';
-import { isDealsEnabled } from '../lib/deals';
 import { useSession } from '../store/session';
 import { openCityPicker } from './CityPicker';
 
@@ -51,17 +50,6 @@ export function HomeBrandHeader({
   );
 }
 
-/** True once the team switched Online Deals on in City Admin (then the Deals tab shows, in every city). */
-export function useDealsEnabled(): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    isDealsEnabled().then((v) => !cancelled && setOn(v)).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
-  return on;
-}
-
 /** True when the City Admin turned the Marketplace on in the chosen city (then the Market tab shows). */
 export function useMarketEnabled(): boolean {
   const cityId = useSession((s) => s.selectedCity?.id ?? null);
@@ -87,8 +75,7 @@ export function HomeModeTabs({
 }) {
   const navigate = useNavigate();
   const marketOn = useMarketEnabled();
-  const dealsOn = useDealsEnabled();
-  const count = 2 + (helperOn ? 1 : 0) + (marketOn ? 1 : 0) + (dealsOn ? 1 : 0);
+  const count = 2 + (helperOn ? 1 : 0) + (marketOn ? 1 : 0);
   const Tab = ({ icon, title, sub, selected, enabled = true, onClick, id }: { icon: ReactNode; title: string; sub: string; selected: boolean; enabled?: boolean; onClick: () => void; id: string }) => (
     <button className={`mt-tab${selected ? ' selected' : ''}`} disabled={!enabled} onClick={onClick} data-testid={id} aria-pressed={selected}>
       <span className="mt-icon">{icon}</span>
@@ -101,7 +88,6 @@ export function HomeModeTabs({
       <Tab id="toggle-hotels" icon={<UtensilsCrossed size={24} />} title="Food" sub={helperOn || marketOn ? 'Hot meals' : 'Delicious Food'} selected={foodSelected} enabled={foodEnabled} onClick={onFood} />
       {helperOn && <Tab id="toggle-helper" icon={<Wrench size={24} />} title="Helper" sub="Any request" selected={false} onClick={onHelper} />}
       {marketOn && <Tab id="toggle-market" icon={<Handshake size={24} />} title="Market" sub="Rent & Jobs" selected={false} onClick={onMarket ?? (() => navigate('/market'))} />}
-      {dealsOn && <Tab id="toggle-deals" icon={<BadgePercent size={24} />} title="Deals" sub="Online sale" selected={false} onClick={() => navigate('/deals')} />}
     </div>
   );
 }
