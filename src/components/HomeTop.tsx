@@ -87,7 +87,7 @@ export function HomeModeTabs({
       <Tab id="toggle-grocery" icon={<ShoppingCart size={24} />} title="Grocery" sub="Daily Needs" selected={!foodSelected} enabled={groceryEnabled} onClick={onGrocery} />
       <Tab id="toggle-hotels" icon={<UtensilsCrossed size={24} />} title="Food" sub={helperOn || marketOn ? 'Hot meals' : 'Delicious Food'} selected={foodSelected} enabled={foodEnabled} onClick={onFood} />
       {helperOn && <Tab id="toggle-helper" icon={<Wrench size={24} />} title="Helper" sub="Any request" selected={false} onClick={onHelper} />}
-      {marketOn && <Tab id="toggle-market" icon={<Handshake size={24} />} title="Market" sub="Rent & Jobs" selected={false} onClick={onMarket ?? (() => navigate('/market'))} />}
+      {marketOn && <Tab id="toggle-market" icon={<Handshake size={24} />} title="Market" sub="Rent, buy & sell" selected={false} onClick={onMarket ?? (() => navigate('/market'))} />}
     </div>
   );
 }

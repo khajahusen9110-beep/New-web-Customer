@@ -12,7 +12,6 @@ import {
   addMedia, compressMarketPhoto, createDraft, deviceHash, getCategories, getDetail, getFields, getMarketSettings, perceptualHash, publishListing, scamCheck,
   sha256Hex, uploadMarketFile, MEDIA_BUCKET, PRIVATE_BUCKET,
 } from '../../lib/marketApi';
-import { getJobTypes, takeVoiceDraft, type VoiceJobDraft } from '../../lib/sections';
 import { CategoryIcon, Field, Notice, PriceText, TopBar } from './parts';
 import { currentFix, type Fix } from './location';
 
@@ -61,22 +60,9 @@ export default function MarketPostPage() {
     setLocating(true);
     void currentFix().then((f) => { setDeviceFix(f); setLocating(false); });
   };
-  // Local work is paid by the day; a voice post from Jobs fills the form (the person checks it before posting)
-  const [localIds, setLocalIds] = useState<Set<string>>(new Set());
-  const [voiceDraft] = useState<VoiceJobDraft | null>(() => takeVoiceDraft());
   useEffect(() => {
     getCategories().then(setCats).catch((e: Error) => setError(e.message));
-    void getJobTypes().then((t) => setLocalIds(new Set(Object.keys(t).filter((k) => t[k] === 'local'))));
   }, []);
-  useEffect(() => {
-    if (!voiceDraft || !cats.length) return;
-    const c = cats.find((x) => x.id === voiceDraft.categoryId);
-    if (c) { setParentId(c.parentId); setCatId(c.id); }
-    setTitle(voiceDraft.title);
-    setDesc(voiceDraft.description);
-    if (voiceDraft.price) setPrice(voiceDraft.price);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cats.length]);
   useEffect(() => {
     if (city?.id) getMarketSettings(city.id).then((s) => { setRadiusKm(s.postRadiusKm); setNeedSelfie(s.requirePlaceSelfie); setNeedVideo(s.requireListingVideo); }).catch(() => undefined);
     locate();
@@ -88,14 +74,12 @@ export default function MarketPostPage() {
   const cat = cats.find((c) => c.id === catId) ?? null;
   const isItem = cat?.kind === 'item';
   const isRent = cat?.kind === 'property';
-  const isJob = cat?.kind === 'job';
-  const isSale = !!cat && !isJob && isSaleCategory(cat.name);
+  const isSale = !!cat && isSaleCategory(cat.name);
 
   useEffect(() => {
-    const fromVoice = voiceDraft && voiceDraft.categoryId && voiceDraft.categoryId === catId ? voiceDraft : null;
-    setValues(fromVoice ? { ...fromVoice.values } : {});
+    setValues({});
     setFields([]);
-    setPeriod(fromVoice ? fromVoice.period : catId && localIds.has(catId) ? 'day' : cat && !isSale && (isRent || isJob) ? 'month' : 'once');
+    setPeriod(cat && !isSale && isRent ? 'month' : 'once');
     if (catId) getFields(catId).then(setFields).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catId]);
@@ -103,8 +87,8 @@ export default function MarketPostPage() {
   const pinAt: [number, number] | null = pin ?? (deviceFix ? [deviceFix.lat, deviceFix.lng] : null);
   const pinKm = pinAt && deviceFix ? distanceKm(deviceFix.lat, deviceFix.lng, pinAt[0], pinAt[1]) : null;
   const pinTooFar = pinKm != null && pinKm > radiusKm;
-  const minPhotos = isJob ? 1 : 2;
-  const priceWord = isSale ? 'price' : isRent ? 'rent' : isJob ? 'salary' : 'price';
+  const minPhotos = 2;
+  const priceWord = isSale ? 'price' : isRent ? 'rent' : 'price';
   const priceOk = price !== '' && Number.isFinite(Number(price));
 
   const missingDetails = useMemo(() => [
@@ -117,7 +101,7 @@ export default function MarketPostPage() {
   const missingMedia = [
     ...(photos.length < minPhotos ? [minPhotos - photos.length === 1 ? '1 more photo' : `${minPhotos - photos.length} photos`] : []),
     ...(needSelfie && !selfie ? ['a selfie'] : []),
-    ...(needVideo && !isJob && !video ? ['a short video'] : []),
+    ...(needVideo && !video ? ['a short video'] : []),
   ];
   const canPost = !busy && !!catId && missingDetails.length === 0 && missingMedia.length === 0 && !!pinAt;
 
@@ -255,14 +239,14 @@ export default function MarketPostPage() {
             <div className="mk-card mk-stack">
               <h3 className="mk-title">Basics</h3>
               <Field label="Title *" value={title} onChange={(v) => setTitle(v.slice(0, 120))} maxChars={120}
-                placeholder={isJob ? 'Example: Cook needed for hotel' : isRent ? 'Example: 2 BHK house near bus stand' : 'Example: Hero Splendor 2019, good condition'} />
+                placeholder={isRent ? 'Example: 2 BHK house near bus stand' : 'Example: Hero Splendor 2019, good condition'} />
               <Field label="Details" value={desc} onChange={(v) => setDesc(v.slice(0, 2000))} multiline maxChars={2000}
-                placeholder={isJob ? 'Work hours, who can apply, food or stay, when to start...' : isRent || isSale ? 'Water, parking, road, rules, nearby places...' : 'How old is it, any damage, bill or box, why you are selling...'} />
+                placeholder={isRent || isSale ? 'Water, parking, road, rules, nearby places...' : 'How old is it, any damage, bill or box, why you are selling...'} />
             </div>
             <div className="mk-card mk-stack">
               <h3 className="mk-title">{priceWord.charAt(0).toUpperCase() + priceWord.slice(1)}</h3>
-              <Field label={`${isSale ? 'Price' : isRent ? 'Rent' : isJob ? 'Salary' : 'Price'} (₹) *`} value={price} onChange={(v) => setPrice(v.replace(/\D/g, '').slice(0, 9))} prefix="₹" number placeholder="0" />
-              {!isSale && (isRent || isJob) && (
+              <Field label={`${isSale ? 'Price' : isRent ? 'Rent' : 'Price'} (₹) *`} value={price} onChange={(v) => setPrice(v.replace(/\D/g, '').slice(0, 9))} prefix="₹" number placeholder="0" />
+              {!isSale && isRent && (
                 <div className="mk-chips">
                   {([['month', 'Per month'], ['day', 'Per day'], ['once', 'One time']] as [string, string][]).map(([k, v]) => (
                     <button key={k} className={`mk-pill${period === k ? ' on' : ''}`} onClick={() => setPeriod(k)}>{v}</button>
@@ -334,7 +318,7 @@ export default function MarketPostPage() {
           <div className="mk-stack">
             <div>
               <h2 className="mk-h2">Photos</h2>
-              <div className="mk-cap" style={{ color: 'var(--mk-ink2)' }}>{isJob ? 'At least 1' : 'At least 2'} · up to 8. Clear photos in daylight help buyers trust your post.</div>
+              <div className="mk-cap" style={{ color: 'var(--mk-ink2)' }}>At least 2 · up to 8. Clear photos in daylight help buyers trust your post.</div>
             </div>
             <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={(e) => { void addPhotos(e.target.files); e.target.value = ''; }} />
             <div className="mk-photos">
@@ -364,7 +348,7 @@ export default function MarketPostPage() {
             <button className={`mk-tile${selfie ? ' done' : ''}`} onClick={() => selfieInput.current?.click()}>
               <span className="ic">{selfie ? <img src={selfie.url} alt="Selfie" /> : <Camera size={26} />}</span>
               <span className="mk-grow">
-                <b style={{ fontSize: 14 }}>{(isRent ? 'Selfie at the place' : isJob ? 'Selfie at the work place' : 'Selfie with the item') + (needSelfie ? '' : ' (optional)')}</b>
+                <b style={{ fontSize: 14 }}>{(isRent ? 'Selfie at the place' : 'Selfie with the item') + (needSelfie ? '' : ' (optional)')}</b>
                 <div className="mk-cap" style={{ color: selfie ? 'var(--mk-brand)' : 'var(--mk-ink2)' }}>{selfie ? 'Selfie taken' : 'Only Sndmart sees it. It shows you are really there.'}</div>
               </span>
               <span className="act">{selfie ? 'Retake' : 'Take'}</span>
@@ -380,9 +364,9 @@ export default function MarketPostPage() {
             <button className={`mk-tile${video ? ' done' : ''}`} onClick={() => videoInput.current?.click()}>
               <span className="ic">{video ? <Check size={26} /> : <Video size={26} />}</span>
               <span className="mk-grow">
-                <b style={{ fontSize: 14 }}>{isJob || !needVideo ? (isRent ? 'Walk-through video (optional)' : 'Short video (optional)') : isRent ? 'Walk-through video' : 'Explain video'}</b>
+                <b style={{ fontSize: 14 }}>{!needVideo ? (isRent ? 'Walk-through video (optional)' : 'Short video (optional)') : isRent ? 'Walk-through video' : 'Explain video'}</b>
                 <div className="mk-cap" style={{ color: video ? 'var(--mk-brand)' : 'var(--mk-ink2)' }}>
-                  {video ? 'Video added' : isJob ? 'Explain the job in 20 seconds. Buyers trust it more.' : isRent ? 'Walk through the place and explain it (20 sec).' : 'Show the item and explain it (20 sec).'}
+                  {video ? 'Video added' : isRent ? 'Walk through the place and explain it (20 sec).' : 'Show the item and explain it (20 sec).'}
                 </div>
               </span>
               <span className="act">{video ? 'Record again' : 'Record'}</span>

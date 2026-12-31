@@ -2,7 +2,7 @@
 // Same screen as the Android app's MarketScreen.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { BarChart3, Bell, Briefcase, Home, LocateFixed, Map as MapIcon, MapPin, Plus, Search, SearchX, SlidersHorizontal, Store, X, ArrowRight, ArrowLeft } from 'lucide-react';
+import { BarChart3, Bell, Home, LocateFixed, Map as MapIcon, MapPin, Plus, Search, SearchX, SlidersHorizontal, Store, Tag, X, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useSession } from '../../store/session';
 import { getCurrentPosition } from '../../lib/geo';
 import {
@@ -17,7 +17,7 @@ import {
 import { lastFix, type Fix } from './location';
 
 /** Title of a section opened from its own tile on the home (/market/s/property, /market/s/item). */
-const SECTION_TITLE: Record<string, string> = { property: 'Property', item: 'Second-hand', job: 'Jobs' };
+const SECTION_TITLE: Record<string, string> = { property: 'Property', item: 'Second-hand' };
 
 export default function MarketHomePage() {
   const navigate = useNavigate();
@@ -84,10 +84,9 @@ export default function MarketHomePage() {
     if (section && catId == null && cats.length === 1) setCatId(cats[0].id);
   }, [section, cats.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const property = cats.find((c) => /propert/i.test(c.name));
-  const jobs = cats.find((c) => /job/i.test(c.name));
   const tiles = cats
-    .map((c) => ({ cat: c, title: c === property ? 'Property' : c === jobs ? 'Jobs' : c.name, sub: c === property ? 'Rent, PG, shops, plots' : c === jobs ? 'Work near you' : c.kind === 'item' ? 'Buy and sell' : 'Near you' }))
-    .sort((a, b) => (a.cat === property ? 0 : a.cat === jobs ? 1 : 2) - (b.cat === property ? 0 : b.cat === jobs ? 1 : 2));
+    .map((c) => ({ cat: c, title: c === property ? 'Property' : c.name, sub: c === property ? 'Rent, PG, shops, plots' : c.kind === 'item' ? 'Buy and sell' : 'Near you' }))
+    .sort((a, b) => Number(b.cat === property) - Number(a.cat === property));
   const subTypes = allCats.filter((c) => c.parentId && c.parentId === catId);
   const filtering = catId != null || searchText.trim() !== '' || filterCount(filter) > 0;
   const top = useMemo(
@@ -121,7 +120,7 @@ export default function MarketHomePage() {
         <Top city={city?.name} actions={null} />
         <div className="mk-wrap">
           <EmptyState icon={<Store size={28} />} title="Marketplace is coming soon"
-            body={`Houses for rent and local jobs in ${city?.name ?? 'your city'}, from people you can trust. It opens here very soon.`} />
+            body={`Houses for rent and second-hand items in ${city?.name ?? 'your city'}, from people you can trust. It opens here very soon.`} />
         </div>
       </div>
     );
@@ -139,7 +138,7 @@ export default function MarketHomePage() {
               onChange={(e) => setQuery(e.target.value)}
               onFocus={() => setFocused(true)}
               onBlur={() => setTimeout(() => setFocused(false), 150)}
-              placeholder="Search houses, shops, jobs"
+              placeholder="Search houses, shops, bikes"
               aria-label="Search the Marketplace"
               enterKeyHint="search"
             />
@@ -177,7 +176,7 @@ export default function MarketHomePage() {
         {!filtering && !showAll && (
           <section className="mk-hero">
             <span className="place"><MapPin size={14} />{city?.name ? `${city.name}, Karnataka` : 'Your city'}</span>
-            <h2>{settings?.bannerTitle?.trim() || 'Rent a house. Find a job.\nSafe and local.'}</h2>
+            <h2>{settings?.bannerTitle?.trim() || 'Rent a house. Buy and sell.\nSafe and local.'}</h2>
             <p>{settings?.bannerSubtitle?.trim() || `Verified sellers${city?.name ? ` in ${city.name}` : ' near you'}. See the real place before you pay anything.`}</p>
           </section>
         )}
@@ -190,7 +189,7 @@ export default function MarketHomePage() {
             <button className="mk-card click" onClick={() => navigate('/market/sell')}>
               <div className="mk-row" style={{ gap: 12 }}>
                 <span className="mk-avatar mk-tone-gold" style={{ width: 44, height: 44, borderRadius: 12 }}><Home size={22} /></span>
-                <div className="mk-grow"><div className="mk-title">Have a house to rent or a job to give?</div><div className="mk-sm">Post it free in 2 minutes. We check every post.</div></div>
+                <div className="mk-grow"><div className="mk-title">Have a house to rent or something to sell?</div><div className="mk-sm">Post it free in 2 minutes. We check every post.</div></div>
                 <ArrowRight size={20} />
               </div>
             </button>
@@ -278,9 +277,9 @@ function ColdStart({ city, onSell }: { city?: string | null; onSell: () => void 
     <div className="mk-card" data-testid="market-cold-start">
       <h2 className="mk-h2">Be the first in {city ?? 'your city'}</h2>
       <p className="mk-body" style={{ color: 'var(--mk-ink2)', margin: '4px 0 14px' }}>
-        The Marketplace is new here. Post a house, room, shop or job for free and people near you will see it first.
+        The Marketplace is new here. Post a house, room, shop or second-hand item for free and people near you will see it first.
       </p>
-      {([[<Home size={18} />, 'A house or room for rent'], [<Store size={18} />, 'A shop or office space'], [<Briefcase size={18} />, 'A job at your shop or business']] as [ReactNode, string][]).map(([icon, text]) => (
+      {([[<Home size={18} />, 'A house or room for rent'], [<Store size={18} />, 'A shop or office space'], [<Tag size={18} />, 'A bike, mobile or furniture to sell']] as [ReactNode, string][]).map(([icon, text]) => (
         <div key={text} className="mk-row" style={{ gap: 12, padding: '5px 0' }}>
           <span className="mk-avatar" style={{ width: 32, height: 32 }}>{icon}</span>
           <span className="mk-sm" style={{ color: 'var(--mk-ink)' }}>{text}</span>

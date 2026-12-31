@@ -1,7 +1,7 @@
 // The all-in-one home: one search over everything, the section tiles, offers, "For you" and a short look at each
 // section. Tapping a tile opens that section in full. Same screen as the Android app's HubHomeScreen.
 // Each preview loads on its own, so a slow section never holds up the rest.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, ChevronDown, ChevronRight, MapPin, Mic, RotateCcw, Search, User } from 'lucide-react';
 import { useSession } from '../../store/session';
@@ -9,17 +9,17 @@ import { getOrders, getPromoBanners, getVendorNames, getHotels } from '../../lib
 import { getStoresConfig, getCustomerLocation, listStores, type StoreListItem } from '../../lib/stores';
 import { getHelperConfig } from '../../lib/helper';
 import { isStoreVendor } from '../../lib/storeVendor';
-import { getCategories, getMarketSettings, getMyApplications, getNearby } from '../../lib/marketApi';
-import { distanceText, marketRupees, type MarketApplication, type MarketListing } from '../../lib/market';
-import { getGovtJobs, getHubTilePhotos, getJobTypes, fmtDay, type GovtJob } from '../../lib/sections';
+import { getCategories, getMarketSettings, getNearby } from '../../lib/marketApi';
+import { distanceText, marketRupees, type MarketListing } from '../../lib/market';
+import { getHubTilePhotos } from '../../lib/sections';
 import { tilePhotoKey } from '../../lib/hubTiles';
 import type { PromoBanner, Vendor } from '../../lib/types';
-import { ListingImage, Tag } from '../market/parts';
+import { ListingImage } from '../market/parts';
 import { lastFix } from '../market/location';
 import '../../market.css';
 import './hub.css';
 
-type Section = 'food' | 'stores' | 'jobs' | 'property' | 'second' | 'helper';
+type Section = 'food' | 'stores' | 'property' | 'second' | 'helper';
 
 interface Tiles { food: boolean; stores: boolean; storesAreShops: boolean; market: boolean; helper: boolean }
 
@@ -72,7 +72,6 @@ function Hub() {
     switch (s) {
       case 'food': return navigate('/home?mode=hotels');
       case 'stores': return navigate(tiles.storesAreShops ? '/stores' : '/home?mode=grocery');
-      case 'jobs': return navigate('/jobs');
       case 'property': return navigate('/market/s/property');
       case 'second': return navigate('/market/s/item');
       case 'helper': return navigate('/helper');
@@ -99,7 +98,7 @@ function Hub() {
 
         <button className="hub-search" onClick={() => navigate('/search')}>
           <Search size={20} />
-          <span className="mk-grow mk-clamp1">Search food, shops, jobs, homes</span>
+          <span className="mk-grow mk-clamp1">Search food, shops, homes, items</span>
           <Mic size={20} className="hub-mic" />
         </button>
 
@@ -112,7 +111,6 @@ function Hub() {
         {tiles.stores && tiles.storesAreShops && cityId && <StoresPreview cityId={cityId} userId={userId} onAll={() => open('stores')} />}
         {tiles.market && cityId && (
           <>
-            <JobsPreview cityId={cityId} onAll={() => open('jobs')} />
             <MarketPreview kind="property" cityId={cityId} onAll={() => open('property')} />
             <MarketPreview kind="item" cityId={cityId} onAll={() => open('second')} />
           </>
@@ -126,11 +124,10 @@ function Hub() {
 // ----------------------------------------------------------------------------- tiles
 
 function SectionGrid({ tiles, photos, onOpen }: { tiles: Tiles; photos: Record<string, string>; onOpen: (s: Section) => void }) {
-  const list: { s: Section; emoji: string; title: string; sub: string; bg: string; tag?: string }[] = [];
+  const list: { s: Section; emoji: string; title: string; sub: string; bg: string }[] = [];
   if (tiles.food) list.push({ s: 'food', emoji: '🍛', title: 'Food', sub: 'Hotels near you', bg: '#ffe6dc' });
   if (tiles.stores) list.push({ s: 'stores', emoji: '🛒', title: tiles.storesAreShops ? 'Stores' : 'Grocery', sub: 'Kirana, sabzi', bg: '#e3f5e8' });
   if (tiles.market) {
-    list.push({ s: 'jobs', emoji: '💼', title: 'Jobs', sub: 'Work near you', bg: '#ddeffc', tag: 'NEW' });
     list.push({ s: 'property', emoji: '🏠', title: 'Property', sub: 'Rent, PG, plots', bg: '#fff2d6' });
     list.push({ s: 'second', emoji: '♻️', title: 'Second-hand', sub: 'Buy & sell', bg: '#e9e3ff' });
   }
@@ -144,7 +141,6 @@ function SectionGrid({ tiles, photos, onOpen }: { tiles: Tiles; photos: Record<s
             {photos[tilePhotoKey(t.s)] && (
               <img className="hub-tile-photo" src={photos[tilePhotoKey(t.s)]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
             )}
-            {t.tag && <i className="hub-new">{t.tag}</i>}
           </span>
           <b className="mk-clamp1">{t.title}</b>
           <span className="mk-clamp1">{t.sub}</span>
@@ -174,7 +170,7 @@ function Offers({ cityId, onOpen, onWelcome }: { cityId: string | null; onOpen: 
     return (
       <button className="hub-welcome" onClick={onWelcome}>
         <span className="mk-cap">One app for your city</span>
-        <b>Food, shops, jobs and homes near you</b>
+        <b>Food, shops and homes near you</b>
         <i>Order now →</i>
       </button>
     );
@@ -203,62 +199,42 @@ interface Reorder { vendorId: string; name: string; isStore: boolean; total: num
 function ForYou({ userId }: { userId: string }) {
   const navigate = useNavigate();
   const [reorders, setReorders] = useState<Reorder[]>([]);
-  const [app, setApp] = useState<MarketApplication | null>(null);
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const [orders, apps] = await Promise.all([getOrders(userId, 15).catch(() => []), getMyApplications().catch(() => [] as MarketApplication[])]);
+      const orders = await getOrders(userId, 15).catch(() => []);
       const seen = new Set<string>();
       const last = orders.filter((o) => o.status === 'delivered' && o.vendor_id && (seen.has(o.vendor_id) ? false : (seen.add(o.vendor_id), true))).slice(0, 3);
       const names = last.length ? await getVendorNames(last.map((o) => o.vendor_id as string)).catch(() => ({} as Record<string, string>)) : {};
       const rows = await Promise.all(last.map(async (o) => ({ vendorId: o.vendor_id as string, name: names[o.vendor_id as string] ?? '', isStore: await isStoreVendor(o.vendor_id).catch(() => false), total: o.total_amount })));
       if (!alive) return;
       setReorders(rows.filter((r) => r.name));
-      setApp(apps.find((a) => a.status !== 'withdrawn' && a.listingStatus === 'live') ?? null);
     })();
     return () => { alive = false; };
   }, [userId]);
-  if (!reorders.length && !app) return null;
+  if (!reorders.length) return null;
   return (
     <section>
       <Head title="For you" sub="Based on what you use most" />
-      {reorders.length > 0 && (
-        <div className="mk-hscroll">
-          {reorders.map((r) => (
-            <div key={r.vendorId} className="mk-card tight hub-reorder">
-              <div className="mk-row">
-                <span className="hub-sq" style={{ background: r.isStore ? '#e3f5e8' : '#ffe6dc' }}>{r.isStore ? '🛒' : '🍛'}</span>
-                <span className="mk-grow">
-                  <b className="mk-clamp1">{r.name}</b>
-                  <span className="mk-cap">Last order {marketRupees(r.total)}</span>
-                </span>
-              </div>
-              <button className="mk-btn secondary compact block" onClick={() => navigate(r.isStore ? `/stores/s/${r.vendorId}` : `/hotel/${r.vendorId}?name=${encodeURIComponent(r.name)}`)}>
-                <RotateCcw size={16} /> Order again
-              </button>
+      <div className="mk-hscroll">
+        {reorders.map((r) => (
+          <div key={r.vendorId} className="mk-card tight hub-reorder">
+            <div className="mk-row">
+              <span className="hub-sq" style={{ background: r.isStore ? '#e3f5e8' : '#ffe6dc' }}>{r.isStore ? '🛒' : '🍛'}</span>
+              <span className="mk-grow">
+                <b className="mk-clamp1">{r.name}</b>
+                <span className="mk-cap">Last order {marketRupees(r.total)}</span>
+              </span>
             </div>
-          ))}
-        </div>
-      )}
-      {app && (
-        <button className="mk-card tight click hub-app" onClick={() => navigate('/market/offers?tab=applications')}>
-          <span className="hub-sq sm" style={{ background: '#ddeffc' }}>💼</span>
-          <span className="mk-grow">
-            <b className="mk-clamp1">{app.title}{app.employerName ? ` at ${app.employerName}` : ''}</b>
-            <span className="mk-cap">{applicationWords(app.status)}</span>
-          </span>
-          <ChevronRight size={20} />
-        </button>
-      )}
+            <button className="mk-btn secondary compact block" onClick={() => navigate(r.isStore ? `/stores/s/${r.vendorId}` : `/hotel/${r.vendorId}?name=${encodeURIComponent(r.name)}`)}>
+              <RotateCcw size={16} /> Order again
+            </button>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
-
-const applicationWords = (s: string) =>
-  s === 'shortlisted' ? 'You are shortlisted. Their number is in My applications.'
-    : s === 'hired' ? 'You are hired. Their number is in My applications.'
-    : s === 'rejected' ? 'Not picked this time'
-    : s === 'seen' || s === 'viewed' ? 'Your application was seen' : 'Application sent';
 
 // ----------------------------------------------------------------------------- previews
 
@@ -341,67 +317,6 @@ function Invite({ emoji, title, body, onClick }: { emoji: string; title: string;
       <span className="hub-invite-emoji">{emoji}</span>
       <span className="mk-grow"><b>{title}</b><span className="mk-cap">{body}</span></span>
       <ChevronRight size={20} />
-    </button>
-  );
-}
-
-function JobsPreview({ cityId, onAll }: { cityId: string; onAll: () => void }) {
-  const navigate = useNavigate();
-  const [jobs, setJobs] = useState<{ items: MarketListing[]; total: number } | null>(null);
-  const [govt, setGovt] = useState<GovtJob[]>([]);
-  const [types, setTypes] = useState<Record<string, string>>({});
-  useEffect(() => {
-    let alive = true;
-    void (async () => {
-      const [cats, t, g] = await Promise.all([getCategories().catch(() => []), getJobTypes(), getGovtJobs(cityId).catch(() => [] as GovtJob[])]);
-      const parent = cats.find((c) => !c.parentId && c.kind === 'job');
-      const fix = lastFix.value;
-      const r = parent ? await getNearby({ cityId, lat: fix?.lat ?? null, lng: fix?.lng ?? null, radiusKm: 30, categoryId: parent.id, query: '', sort: fix ? 'nearest' : 'newest', limit: 10 }).catch(() => ({ items: [], total: 0 })) : { items: [], total: 0 };
-      if (!alive) return;
-      setTypes(t); setGovt(g); setJobs({ items: r.items.slice(0, 2), total: r.total });
-    })();
-    return () => { alive = false; };
-  }, [cityId]);
-  if (jobs && jobs.items.length === 0 && govt.length === 0) {
-    return (
-      <section>
-        <Head title="Jobs near you" action="Open" onAction={onAll} />
-        <Invite emoji="💼" title="Need workers? Post a job free" body="Local work, shop jobs and government jobs, all in Jobs." onClick={onAll} />
-      </section>
-    );
-  }
-  return (
-    <section>
-      <Head title="Jobs near you" sub={jobs && jobs.total > 0 ? `${jobs.total} posts in your city` : null} action="See all" onAction={onAll} />
-      {!jobs ? <SkRow /> : (
-        <div className="mk-card flush hub-jobs">
-          {jobs.items.map((l) => {
-            const local = !!l.categoryId && types[l.categoryId] === 'local';
-            return (
-              <JobRow key={l.id} emoji={local ? '🧱' : '🧾'} bg={local ? '#fff2d6' : '#ddeffc'} title={l.title} pay={marketRupees(l.price, l.period)}
-                meta={[l.locality, l.distanceKm != null ? distanceText(l.distanceKm) : null].filter(Boolean).join(' · ')}
-                tag={<Tag text={local ? 'Local work' : 'Private'} tone={local ? 'warn' : 'info'} />} onClick={() => navigate(`/market/${l.id}`)} />
-            );
-          })}
-          {govt[0] && (
-            <JobRow emoji="🏛️" bg="#e3f5e8" title={govt[0].title} pay={`Last date ${fmtDay(govt[0].lastDate, false)}`} meta={govt[0].department}
-              tag={<Tag text="Government" tone="success" />} onClick={() => navigate('/jobs?tab=government')} />
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function JobRow({ emoji, bg, title, pay, meta, tag, onClick }: { emoji: string; bg: string; title: string; pay: string; meta: string; tag: ReactNode; onClick: () => void }) {
-  return (
-    <button className="hub-job" onClick={onClick}>
-      <span className="hub-sq sm" style={{ background: bg }}>{emoji}</span>
-      <span className="mk-grow">
-        <b className="mk-clamp1">{title}</b>
-        <span className="mk-cap mk-clamp1"><em>{pay}</em>{meta ? ` · ${meta}` : ''}</span>
-      </span>
-      {tag}
     </button>
   );
 }

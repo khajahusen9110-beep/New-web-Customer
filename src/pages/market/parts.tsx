@@ -2,16 +2,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, BadgeCheck, Bed, Briefcase, Car, Check, CheckCircle2, ChevronRight, CircleAlert, Flag, Heart, Home, Info,
+  ArrowLeft, BadgeCheck, Bed, Car, Check, CheckCircle2, ChevronRight, CircleAlert, Flag, Heart, Home, Info,
   Laptop, Lock, Mountain, Navigation, Play, PlusCircle, Refrigerator, Search, Shield, ShieldCheck, Smartphone,
   Star, Store, Tag as TagIcon, TriangleAlert, X, Bike, BanknoteX, KeyRound,
 } from 'lucide-react';
 import {
-  BADGE_TEXT, DISTANCES, EXPERIENCE_CHOICES, SELLER_TYPES, SORTS, distanceText, emptyFilter, filterableFields, isSaleCategory, marketRupees,
-  metaLine, phoneDigits, pricePresets, ratingText, trustTemperature, applicationStatusText, shortDate, niceAmount,
-  type MarketApplicant, type MarketCategory, type MarketField, type MarketFilter, type MarketListing, type Tone, type TrustTemp,
+  BADGE_TEXT, DISTANCES, SELLER_TYPES, SORTS, distanceText, emptyFilter, filterableFields, isSaleCategory, marketRupees,
+  metaLine, pricePresets, ratingText, trustTemperature, niceAmount,
+  type MarketCategory, type MarketField, type MarketFilter, type MarketListing, type Tone, type TrustTemp,
 } from '../../lib/market';
-import { getFavoriteIds, addFavorite, removeFavorite, getFields, getJobApplicants, setApplicationStatus } from '../../lib/marketApi';
+import { getFavoriteIds, addFavorite, removeFavorite, getFields } from '../../lib/marketApi';
 import { useSession } from '../../store/session';
 import { toast } from '../../components/ui';
 import '../../market.css';
@@ -155,7 +155,6 @@ export function Sheet({ open, onClose, title, sub, children, footer, icon }: {
 /** A calm icon for each kind of post, used where there is no photo. */
 export function CategoryIcon({ name, kind, size = 22 }: { name?: string | null; kind?: string | null; size?: number }) {
   const n = (name ?? '').toLowerCase();
-  if (n.includes('job') || kind === 'job' || n.includes('staff') || n.includes('helper') || n.includes('driver')) return <Briefcase size={size} />;
   if (n.includes('plot') || n.includes('land')) return <Mountain size={size} />;
   if (n.includes('pg') || n.includes('hostel') || n.includes('room')) return <Bed size={size} />;
   if (n.includes('shop') || n.includes('commercial') || n.includes('office')) return <Store size={size} />;
@@ -169,9 +168,8 @@ export function CategoryIcon({ name, kind, size = 22 }: { name?: string | null; 
   return <TagIcon size={size} />;
 }
 
-function artColors(name?: string | null, kind?: string | null): [string, string, string] {
+function artColors(name?: string | null): [string, string, string] {
   const n = (name ?? '').toLowerCase();
-  if (n.includes('job') || kind === 'job' || n.includes('staff') || n.includes('driver')) return ['#e3f4f1', '#c9ebe4', '#0f6b5c'];
   if (n.includes('plot') || n.includes('land')) return ['#eaf5e1', '#d3ebc2', '#3b6b17'];
   if (n.includes('pg') || n.includes('room') || n.includes('hostel')) return ['#fff0e3', '#ffddc2', '#9a4a0b'];
   if (n.includes('shop') || n.includes('commercial') || n.includes('office')) return ['#fff5db', '#ffe8ad', '#8f5a00'];
@@ -181,7 +179,7 @@ function artColors(name?: string | null, kind?: string | null): [string, string,
 
 /** Soft gradient with the category's icon, where a post has no photo. */
 export function CategoryArt({ name, kind, label }: { name?: string | null; kind?: string | null; label?: string }) {
-  const [a, b, ink] = artColors(name, kind);
+  const [a, b, ink] = artColors(name);
   return (
     <div className="mk-art" style={{ background: `linear-gradient(180deg, ${a}, ${b})`, color: ink }}>
       <span className="disc"><CategoryIcon name={name} kind={kind} size={28} /></span>
@@ -385,7 +383,7 @@ export function useFavorites() {
 const SAFETY_LINES: [ReactNode, string][] = [
   [<ShieldCheck size={18} />, 'Every seller is checked: phone number and a selfie video.'],
   [<Lock size={18} />, "The seller's number opens only after they accept your offer."],
-  [<BanknoteX size={18} />, 'Never pay any advance before you see the house or meet the employer.'],
+  [<BanknoteX size={18} />, 'Never pay any advance before you see the house or item and meet the seller.'],
   [<KeyRound size={18} />, 'Sndmart never asks for your OTP, UPI PIN or a QR scan.'],
   [<Flag size={18} />, 'See something wrong? Tap Report. We check every report.'],
 ];
@@ -558,7 +556,7 @@ export function FilterSheet({ open, start, parent, subTypes, startSubType, haveL
         </Group>
       )}
       <div className="mk-stack" style={{ gap: 10 }}>
-        <h3 className="mk-title">{kind === 'job' ? 'Salary' : kind === 'property' && !isSale ? 'Rent' : 'Price'}</h3>
+        <h3 className="mk-title">{kind === 'property' && !isSale ? 'Rent' : 'Price'}</h3>
         <div className="mk-chips">
           {pricePresets(kind, isSale).map(([label, lo, hi]) => {
             const on = f.minPrice === lo && f.maxPrice === hi;
@@ -582,9 +580,9 @@ export function FilterSheet({ open, start, parent, subTypes, startSubType, haveL
           </Group>
         );
       })}
-      {kind !== 'job' && !hasPoster && (
+      {!hasPoster && (
         <Group title="Posted by">
-          {SELLER_TYPES.filter(([k]) => k !== 'employer').map(([k, label]) => (
+          {SELLER_TYPES.map(([k, label]) => (
             <button key={k} className={`mk-pill${f.sellerType === k ? ' on' : ''}`} onClick={() => setF({ ...f, sellerType: f.sellerType === k ? null : k })}>{label}</button>
           ))}
         </Group>
@@ -595,39 +593,6 @@ export function FilterSheet({ open, start, parent, subTypes, startSubType, haveL
       <Group title="Sort by">
         {SORTS.map(([k, label]) => <button key={k} className={`mk-pill${f.sort === k ? ' on' : ''}`} onClick={() => setF({ ...f, sort: k })}>{label}</button>)}
       </Group>
-    </Sheet>
-  );
-}
-
-// ------------------------------------------------------------------------------------------------ jobs
-
-export function ApplySheet({ open, jobTitle, knownName, knownPhone, busy, onClose, onSend }: {
-  open: boolean; jobTitle: string; knownName: string | null; knownPhone: string | null; busy: boolean; onClose: () => void;
-  onSend: (name: string, phone: string, experience: string | null, note: string | null) => void;
-}) {
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [exp, setExp] = useState<string | null>(null);
-  const [note, setNote] = useState('');
-  useEffect(() => {
-    if (!open) return;
-    setName((knownName ?? '').slice(0, 80));
-    setPhone(phoneDigits(knownPhone ?? '').slice(-10));
-    setExp(null);
-    setNote('');
-  }, [open, knownName, knownPhone]);
-  const ok = name.trim().length >= 2 && phone.length === 10;
-  return (
-    <Sheet open={open} onClose={onClose} title="Apply for this job" sub={jobTitle}
-      footer={<><button className="mk-btn secondary" onClick={onClose}>Cancel</button><button className="mk-btn primary" disabled={!ok || busy} onClick={() => onSend(name.trim(), phone, exp, note.trim() || null)}>{busy ? 'Sending...' : 'Send application'}</button></>}>
-      <Field label="Your name" value={name} onChange={(v) => setName(v.slice(0, 80))} placeholder="Name the employer will see" />
-      <Field label="Phone number" value={phone} onChange={(v) => setPhone(v.replace(/\D/g, '').slice(0, 10))} prefix="+91" phone helper="The employer will call you on this number." />
-      <div className="mk-stack" style={{ gap: 8 }}>
-        <span style={{ fontWeight: 600, fontSize: 14 }}>Experience</span>
-        <div className="mk-chips">{EXPERIENCE_CHOICES.map((e) => <button key={e} className={`mk-pill${exp === e ? ' on' : ''}`} onClick={() => setExp(exp === e ? null : e)}>{e}</button>)}</div>
-      </div>
-      <Field label="Message (optional)" value={note} onChange={(v) => setNote(v.slice(0, 300))} multiline placeholder="Example: I can join on Monday. I have a bike." maxChars={300} />
-      <Notice tone="warn" text="Never pay money to get a job. A real employer does not ask for a fee." />
     </Sheet>
   );
 }
@@ -646,59 +611,6 @@ export function Steps({ title, steps, warning }: { title: string; steps: [string
       </div>
       <div style={{ marginTop: 14 }}><Notice tone="warn" text={warning} /></div>
     </div>
-  );
-}
-
-export const callUrl = (phone: string) => `tel:${phoneDigits(phone)}`;
-
-/** The employer's list of people who applied for one job. Call, WhatsApp, shortlist or say no. */
-export function ApplicantsSheet({ open, listingId, jobTitle, onClose }: { open: boolean; listingId: string; jobTitle: string; onClose: () => void }) {
-  const [items, setItems] = useState<MarketApplicant[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    if (!open) return;
-    getJobApplicants(listingId).then((x) => { setItems(x); setError(null); }).catch((e: Error) => { setError(e.message); setItems([]); });
-  }, [open, listingId, reload]);
-  const set = (a: MarketApplicant, status: string) => {
-    setItems((l) => l?.map((x) => (x.id === a.id ? { ...x, status, isNew: false } : x)) ?? null);
-    setApplicationStatus(a.id, status).catch((e: Error) => { setError(e.message); setReload((r) => r + 1); });
-  };
-  return (
-    <Sheet open={open} onClose={onClose} title="People who applied" sub={jobTitle}>
-      {error && <Notice text={error} action="Try again" onAction={() => setReload((r) => r + 1)} />}
-      {items == null ? <><Skeleton height={140} /><Skeleton height={140} /></> : items.length === 0 && !error ? (
-        <EmptyState icon={<Briefcase size={28} />} title="No one has applied yet" body="We will send you a notification when someone applies." />
-      ) : items.map((a) => {
-        const [tag, tone] = applicationStatusText(a.status, true);
-        return (
-          <div key={a.id} className="mk-card tight">
-            <div className="mk-row" style={{ gap: 12 }}>
-              <Avatar name={a.name} size={40} />
-              <div className="mk-grow">
-                <div className="mk-title mk-clamp1">{a.name}</div>
-                <div className="mk-cap">{[a.experience, shortDate(a.createdAt) ? `Applied ${shortDate(a.createdAt)}` : null].filter(Boolean).join('  ·  ')}</div>
-              </div>
-              {(a.status !== 'applied' || a.isNew) && <Tag text={tag} tone={tone} />}
-            </div>
-            {a.note && <div className="mk-sm" style={{ marginTop: 8 }}>"{a.note}"</div>}
-            <div className="mk-row" style={{ marginTop: 12 }}>
-              <a className="mk-btn primary compact mk-grow" href={callUrl(a.phone)}>Call</a>
-              <a className="mk-btn secondary compact mk-grow" target="_blank" rel="noreferrer"
-                href={`https://wa.me/91${phoneDigits(a.phone)}?text=${encodeURIComponent(`Hi ${a.name}, about your application on Sndmart for "${jobTitle}".`)}`}>WhatsApp</a>
-            </div>
-            <div className="mk-row" style={{ marginTop: 4, flexWrap: 'wrap', gap: 2 }}>
-              {([['shortlisted', 'Shortlist'], ['hired', 'Hired'], ['rejected', 'Not now']] as [string, string][]).map(([s, label]) => (
-                <button key={s} className={`mk-btn text compact${a.status === s ? '' : ' muted'}`} onClick={() => set(a, a.status === s ? 'applied' : s)}>
-                  {a.status === s && <CheckCircle2 size={16} />}{label}
-                </button>
-              ))}
-            </div>
-          </div>
-        );
-      })}
-      <div className="mk-cap">Call the people you like soon: good people get other jobs fast. Never ask anyone for money.</div>
-    </Sheet>
   );
 }
 

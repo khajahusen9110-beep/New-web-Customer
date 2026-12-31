@@ -3,7 +3,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Ban, CalendarCheck, CheckCircle2, ChevronRight, Flag, Languages, Navigation, Play, Send, Share2, Tag as TagIcon, UserX, Users, X,
+  ArrowLeft, Ban, CalendarCheck, CheckCircle2, ChevronRight, Flag, Languages, Navigation, Play, Share2, Tag as TagIcon, UserX, X,
 } from 'lucide-react';
 import { useSession } from '../../store/session';
 import {
@@ -12,12 +12,12 @@ import {
   type MarketDetail, type MarketListing, type MarketSellerCard,
 } from '../../lib/market';
 import {
-  applyJob, blockSeller, deviceHash, getDetail, getMarketSettings, getMyApplicationStatus, getNearby, getSellerCard, makeOffer, reportListing, reportSeller,
+  blockSeller, deviceHash, getDetail, getMarketSettings, getNearby, getSellerCard, makeOffer, reportListing, reportSeller,
   trackView, translatePost,
 } from '../../lib/marketApi';
 import { toast } from '../../components/ui';
 import {
-  ApplicantsSheet, ApplySheet, Avatar, CategoryArt, CompactCard, HeartButton, Notice, OfferDialog, PriceText, ReasonDialog, SafetyDialog, SectionHead, Sheet,
+  Avatar, CategoryArt, CompactCard, HeartButton, Notice, OfferDialog, PriceText, ReasonDialog, SafetyDialog, SectionHead, Sheet,
   Skeleton, Steps, TopBar, TrustChip, badgeLines, markSafetySeen, safetySeen, useFavorites,
 } from './parts';
 import { currentFix, lastFix, type Fix } from './location';
@@ -27,21 +27,20 @@ const MarketMap = lazy(() => import('./MarketMap'));
 export default function MarketDetailPage() {
   const { listingId = '' } = useParams();
   const navigate = useNavigate();
-  const { userId, userName, userPhone, selectedCity: city, deviceId } = useSession();
+  const { userId, selectedCity: city, deviceId } = useSession();
   const favs = useFavorites();
   const [detail, setDetail] = useState<MarketDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [card, setCard] = useState<MarketSellerCard | null>(null);
-  const [applyStatus, setApplyStatus] = useState<string | null>(null);
   const [unlockFee, setUnlockFee] = useState(0);
   const [related, setRelated] = useState<MarketListing[]>([]);
   const [fix, setFix] = useState<Fix | null>(lastFix.value);
   const [busy, setBusy] = useState(false);
   const [translated, setTranslated] = useState<[string, string | null] | null>(null);
   const [showTranslated, setShowTranslated] = useState(false);
-  const [dialog, setDialog] = useState<null | 'safety' | 'offer' | 'apply' | 'applicants' | 'report' | 'sellerReport' | 'block' | 'video'>(null);
+  const [dialog, setDialog] = useState<null | 'safety' | 'offer' | 'report' | 'sellerReport' | 'block' | 'video'>(null);
   const [viewerAt, setViewerAt] = useState<number | null>(null);
   const [safetyRead, setSafetyRead] = useState(safetySeen());
 
@@ -59,19 +58,17 @@ export default function MarketDetailPage() {
 
   const d = detail;
   const mine = !!d && d.sellerId === userId;
-  const isJob = d?.kind === 'job';
 
   useEffect(() => {
     if (!d) return;
     void getSellerCard(d.sellerId).then(setCard);
-    if (isJob && userId && !mine) void getMyApplicationStatus(d.listing.id, userId).then(setApplyStatus);
     if (city?.id) {
       getMarketSettings(city.id).then((s) => setUnlockFee(s.unlockFee)).catch(() => undefined);
       getNearby({ cityId: city.id, lat: null, lng: null, radiusKm: 25, categoryId: null, query: '', sort: 'newest', limit: 30 })
         .then((r) => setRelated(r.items.filter((l) => l.id !== d.listing.id && l.categoryName === d.listing.categoryName).slice(0, 8)))
         .catch(() => undefined);
     }
-  }, [d, isJob, userId, mine, city?.id]);
+  }, [d, city?.id]);
 
   const temp = useMemo(() => (d ? trustTemperature({ badges: d.badges, hasVideo: d.videoUrl != null, needsConfirmation: d.listing.needsConfirmation }) : null), [d]);
 
@@ -137,7 +134,6 @@ export default function MarketDetailPage() {
   ];
   const badges = badgeLines(d.badges);
   const showBar = !mine && l.status === 'live';
-  const applied = applyStatus != null && applyStatus !== 'withdrawn';
   const needLogin = (go: () => void) => (userId ? go() : navigate('/auth', { state: { from: `/market/${l.id}` } }));
 
   return (
@@ -213,7 +209,7 @@ export default function MarketDetailPage() {
             <>
               <div className="mk-divider" />
               <div className="mk-row">
-                {([[memberSince(card.memberSince)?.replace('Member since ', '') ?? 'New', 'Member since'], [String(card.livePosts), card.livePosts === 1 ? 'Live post' : 'Live posts'], [String(card.soldPosts), isJob ? 'Closed' : 'Sold / rented']] as [string, string][]).map(([v, k]) => (
+                {([[memberSince(card.memberSince)?.replace('Member since ', '') ?? 'New', 'Member since'], [String(card.livePosts), card.livePosts === 1 ? 'Live post' : 'Live posts'], [String(card.soldPosts), 'Sold / rented']] as [string, string][]).map(([v, k]) => (
                   <div key={k} className="mk-grow"><div className="mk-title">{v}</div><div className="mk-cap">{k}</div></div>
                 ))}
               </div>
@@ -227,27 +223,12 @@ export default function MarketDetailPage() {
           )}
         </div>
 
-        {!mine && (isJob ? (
-          <Steps title="How applying works" warning="Never pay any fee or deposit to get a job. Report the post if someone asks." steps={[
-            ['Tap Apply', 'Send your name, phone and experience. It is free.'],
-            ['Employer checks', 'They see your application and can shortlist you.'],
-            ['You get a call', "When you are shortlisted, the employer's number also shows in My applications."],
-          ]} />
-        ) : (
+        {!mine && (
           <Steps title="How contact works" warning="Never pay any advance before you see the place and meet the seller. Sndmart never asks for OTP or UPI PIN." steps={[
             ['Make an offer', 'Send your price. You can add a short message.'],
             ['Seller accepts', 'Or sends a counter offer. You see it in My offers.'],
             ['WhatsApp opens', `${unlockFee > 0 ? `After a one-time fee of ${marketRupees(unlockFee)}. ` : ''}The seller's WhatsApp number is hidden until then.`],
           ]} />
-        ))}
-        {mine && isJob && (
-          <button className="mk-card click" onClick={() => setDialog('applicants')}>
-            <div className="mk-row" style={{ gap: 12 }}>
-              <Users size={22} color="var(--mk-brand)" />
-              <div className="mk-grow"><div className="mk-title">See who applied</div><div className="mk-cap" style={{ color: 'var(--mk-ink2)' }}>Call or WhatsApp them, and shortlist the ones you like.</div></div>
-              <ChevronRight size={20} color="var(--mk-ink3)" />
-            </div>
-          </button>
         )}
 
         {hasPlace && (
@@ -256,7 +237,7 @@ export default function MarketDetailPage() {
             <div className="mk-sm">{l.locality ?? 'Near the circle on the map'}</div>
             {d.approximate && !mine && (
               <div className="mk-cap" style={{ marginTop: 2 }}>
-                {isJob ? 'The map shows the area, within about 500 m.' : 'The map shows the area, within about 500 m. You get the exact place after the seller accepts your offer.'}
+                The map shows the area, within about 500 m. You get the exact place after the seller accepts your offer.
               </div>
             )}
             <div style={{ marginTop: 12 }}>
@@ -314,13 +295,8 @@ export default function MarketDetailPage() {
       {showBar && (
         <div className="mk-bar">
           <div className="mk-bar-in" style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <div className="mk-grow"><div className="mk-cap">{isJob ? 'Salary' : 'Asking price'}</div><PriceText price={l.price} period={l.period} /></div>
-            {isJob ? (
-              applied ? <button className="mk-btn secondary success" onClick={() => navigate('/market/offers?tab=jobs')}><CheckCircle2 size={18} />Applied</button>
-                : <button className="mk-btn primary" onClick={() => needLogin(() => setDialog('apply'))}><Send size={18} />Apply</button>
-            ) : (
-              <button className="mk-btn primary" onClick={() => needLogin(() => setDialog(safetyRead ? 'offer' : 'safety'))}><TagIcon size={18} />Make an offer</button>
-            )}
+            <div className="mk-grow"><div className="mk-cap">Asking price</div><PriceText price={l.price} period={l.period} /></div>
+            <button className="mk-btn primary" onClick={() => needLogin(() => setDialog(safetyRead ? 'offer' : 'safety'))}><TagIcon size={18} />Make an offer</button>
           </div>
         </div>
       )}
@@ -340,9 +316,6 @@ export default function MarketDetailPage() {
       <OfferDialog open={dialog === 'offer'} price={l.price} period={l.period} busy={busy} showReminder={safetyRead}
         onReadRules={() => setDialog('safety')} onClose={() => setDialog(null)}
         onSend={(amount, msg) => act(() => makeOffer(l.id, amount, msg), 'Offer sent. You will see the answer in My offers.')} />
-      <ApplySheet open={dialog === 'apply'} jobTitle={l.title} knownName={userName} knownPhone={userPhone} busy={busy} onClose={() => setDialog(null)}
-        onSend={(name, phone, exp, note) => act(() => applyJob(l.id, name, phone, exp, note), 'Application sent. The employer will call you. See it in My applications.', () => setApplyStatus('applied'))} />
-      <ApplicantsSheet open={dialog === 'applicants'} listingId={l.id} jobTitle={l.title} onClose={() => setDialog(null)} />
       <ReasonDialog open={dialog === 'report'} title="Report this listing" reasons={REPORT_REASONS} busy={busy} onClose={() => setDialog(null)}
         onSend={(reason, note) => act(() => reportListing(l.id, reason, note), 'Thank you. We will check this listing.')} />
       <ReasonDialog open={dialog === 'sellerReport'} title="Report this seller" reasons={SELLER_REPORT_REASONS} busy={busy} onClose={() => setDialog(null)}

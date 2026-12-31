@@ -2,17 +2,17 @@
 // Same as the app's MarketSellScreen.
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ban, Check, Hourglass, IdCard, Lock, Package, Plus, RefreshCw, RotateCw, CalendarCheck, CheckCircle2, Users, Video, BadgeCheck } from 'lucide-react';
+import { Ban, Check, Hourglass, IdCard, Lock, Package, Plus, RefreshCw, RotateCw, CalendarCheck, CheckCircle2, Video, BadgeCheck } from 'lucide-react';
 import { useSession } from '../../store/session';
 import {
   endsSoonText, joinAnd, listingStatusNote, listingStatusTag, reviewTimeText, phoneDigits, videoSizeOk,
   type MarketListing, type MarketSeller, type MarketSettings,
 } from '../../lib/market';
 import {
-  confirmAvailable, getApplicantCounts, getMarketSettings, getMyListings, getMySeller, markSold, renewListing, shrinkIdPhoto, submitSeller, uploadMarketFile,
+  confirmAvailable, getMarketSettings, getMyListings, getMySeller, markSold, renewListing, shrinkIdPhoto, submitSeller, uploadMarketFile,
   PRIVATE_BUCKET,
 } from '../../lib/marketApi';
-import { ApplicantsSheet, EmptyState, Field, ListingImage, MarketNav, Notice, PriceText, SectionHead, Tag, TopBar } from './parts';
+import { EmptyState, Field, ListingImage, MarketNav, Notice, PriceText, SectionHead, Tag, TopBar } from './parts';
 
 export default function MarketSellPage() {
   const navigate = useNavigate();
@@ -21,8 +21,6 @@ export default function MarketSellPage() {
   const [seller, setSeller] = useState<MarketSeller | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [mine, setMine] = useState<MarketListing[]>([]);
-  const [applicants, setApplicants] = useState<Record<string, [number, number]>>({});
-  const [applicantsFor, setApplicantsFor] = useState<MarketListing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
 
@@ -40,7 +38,6 @@ export default function MarketSellPage() {
           const list = await getMyListings(userId).catch(() => [] as MarketListing[]);
           if (cancelled) return;
           setMine(list);
-          if (list.some((l) => l.kind === 'job')) setApplicants(await getApplicantCounts());
         }
       } catch (e) {
         setError((e as Error).message);
@@ -78,7 +75,6 @@ export default function MarketSellPage() {
               const canConfirm = (l.status === 'live' && l.needsConfirmation) || (l.status === 'hidden' && l.reviewReason === 'no_confirmation');
               const canSell = ['live', 'pending_review', 'hidden'].includes(l.status);
               const canRenew = l.status === 'expired' || (l.status === 'live' && ends != null);
-              const [total, fresh] = applicants[l.id] ?? [0, 0];
               return (
                 <div key={l.id} className="mk-card tight" data-testid="mk-my-listing">
                   <div className="mk-rowpost" style={{ cursor: 'pointer', alignItems: 'flex-start' }} onClick={() => navigate(`/market/${l.id}`)}>
@@ -91,11 +87,6 @@ export default function MarketSellPage() {
                   </div>
                   {note && <div className="mk-cap" style={{ marginTop: 8, color: 'var(--mk-ink2)' }}>{note}</div>}
                   {ends && <div className="mk-cap" style={{ marginTop: 6, color: 'var(--mk-warn)' }}>{ends}</div>}
-                  {l.kind === 'job' && ['live', 'expired', 'sold'].includes(l.status) && (
-                    <button className="mk-btn secondary compact block" style={{ marginTop: 12, color: fresh > 0 ? 'var(--mk-brand)' : undefined }} onClick={() => setApplicantsFor(l)}>
-                      <Users size={16} />{total === 0 ? 'No one applied yet' : fresh > 0 ? `${total} applied · ${fresh} new` : `${total} applied`}
-                    </button>
-                  )}
                   {canRenew && <button className="mk-btn secondary compact block" style={{ marginTop: 8 }} onClick={() => act(() => renewListing(l.id))}><RotateCw size={16} />Renew for free</button>}
                   {(canConfirm || canSell) && (
                     <div className="mk-row" style={{ marginTop: 12 }}>
@@ -110,7 +101,6 @@ export default function MarketSellPage() {
         )}
       </div>
       <MarketNav selected="sell" />
-      {applicantsFor && <ApplicantsSheet open listingId={applicantsFor.id} jobTitle={applicantsFor.title} onClose={() => { setApplicantsFor(null); setReload((r) => r + 1); }} />}
     </div>
   );
 }
@@ -186,7 +176,7 @@ function BecomeSeller({ userId, cityId, knownPhone, rejection, reviewHours, onDo
         <div className="mk-stack" style={{ gap: 8 }}>
           <b style={{ fontSize: 14 }}>I am a</b>
           <div className="mk-chips">
-            {([['individual', 'Person'], ['owner', 'Owner'], ['broker', 'Broker'], ['employer', 'Employer']] as [string, string][]).map(([k, v]) => (
+            {([['individual', 'Person'], ['owner', 'Owner'], ['broker', 'Broker']] as [string, string][]).map(([k, v]) => (
               <button key={k} className={`mk-pill${type === k ? ' on' : ''}`} onClick={() => setType(k)}>{v}</button>
             ))}
           </div>
