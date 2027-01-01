@@ -41,7 +41,7 @@ export default function ProfilePage() {
       sub: unreadNotificationCount > 0 ? `${unreadNotificationCount} unread updates` : shopping ? 'Order status & city updates' : 'Updates on your ads',
       go: () => navigate('/notifications'),
     },
-    { Icon: Sparkles, title: 'App tour', sub: 'See what is new in Sndmart', go: () => window.dispatchEvent(new Event(OPEN_TOUR_EVENT)) },
+    { Icon: Sparkles, title: 'App tour', sub: shopping ? 'See what is new in Sndmart' : 'How to post and stay safe', go: () => window.dispatchEvent(new Event(OPEN_TOUR_EVENT)) },
     { Icon: MapPin, title: 'Saved Addresses', sub: shopping ? 'Manage delivery addresses' : 'Your home and places', go: () => navigate('/addresses') },
     {
       Icon: Wallet,
@@ -93,9 +93,11 @@ export default function ProfilePage() {
             </button>
           ))}
         </div>
-        <div className="card pad">
-          <WhatsAppOffersCheck checked={offersOn} onChange={(on) => { setOffersOn(on); void saveOffersChoice(on, 'profile_web'); }} />
-        </div>
+        {shopping && (
+          <div className="card pad">
+            <WhatsAppOffersCheck checked={offersOn} onChange={(on) => { setOffersOn(on); void saveOffersChoice(on, 'profile_web'); }} />
+          </div>
+        )}
         <button className="btn btn-danger-soft btn-lg w-full" onClick={() => setConfirmLogout(true)}>
           <LogOut size={20} /> Log Out
         </button>
