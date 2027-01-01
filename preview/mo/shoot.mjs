@@ -38,14 +38,6 @@ const homes = [
 ];
 const colors = ['#e0e7ff', '#fde68a', '#bbf7d0', '#fecaca', '#bae6fd', '#ddd6fe', '#fed7aa', '#a7f3d0', '#fbcfe8', '#c7d2fe', '#d9f99d'];
 const emoji = { i1: '🏍️', i2: '🛋️', i3: '📱', i4: '🌾', i5: '🚲', i6: '🚗', h1: '🏠', h2: '🏢', h3: '🛏️', h4: '🏡', h5: '📐' };
-async function wire(page) {
-  await page.route('**/rest/v1/**', async (route) => {
-    const url = route.request().url();
-    const json = (d) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(d) });
-    if (url.includes('/rpc/mp_nearby_listings')) {
-      const b = JSON.parse(route.request().postData() || '{}');
-      if (b.p_listing_kind === 'item') return json(b.p_category_id === 'veh_two' ? [items[0]] : items);
-      if (b.p_listing_kind === 'property') return json(b.p_category_id === 'rent_house' ? homes.slice(0, 2) : homes);
 const f = (key, label_en, field_type, is_required, options = null, placeholder_en = null) => ({ key, label_en, field_type, is_required, options, placeholder_en, sort_order: 0 });
 const fields = {
   veh_two: [f('vehicle_type', 'Type', 'select', true, ['Bike', 'Scooter', 'Electric scooter']), f('brand', 'Brand', 'select', true, ['Hero', 'Honda', 'Bajaj', 'TVS', 'Other']),
