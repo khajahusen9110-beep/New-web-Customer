@@ -10,3 +10,4 @@ shot 09_post_property_2_details
 shot 10_my_ads
 missing My Ads on /profile
 shot 11_account
+shot 12_tour
