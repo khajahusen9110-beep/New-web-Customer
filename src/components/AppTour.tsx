@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Gift, HandHelping, Headphones, Store } from 'lucide-react';
+import { Gift, HandHelping, Headphones, Home, PlusCircle, ShieldCheck, Store } from 'lucide-react';
 import { useSession } from '../store/session';
 import { getHelperConfig } from '../lib/helper';
 import { initialTourLang, saveTourLang, tt, type TourLang } from '../lib/tourText';
+import { useSections } from '../lib/useSections';
 
 /**
  * First-visit tour: a few swipeable cards on what Sndmart offers, with Quick Helper (when switched on for the
@@ -34,6 +35,8 @@ export function AppTour() {
   const navigate = useNavigate();
   const city = useSession((s) => s.selectedCity);
   const cityId = city?.id;
+  // Food and Stores hidden for this city: the tour talks only about Property and Second-hand
+  const { shopping } = useSections();
   const [open, setOpen] = useState(false);
   const [helperOn, setHelperOn] = useState(false);
   const [lang, setLang] = useState<TourLang>(initialTourLang);
@@ -71,7 +74,11 @@ export function AppTour() {
   if (!open) return null;
 
   const tx = (key: string) => tt(lang, key);
-  const slides: Slide[] = [
+  const slides: Slide[] = !shopping ? [
+    { key: 'market', Icon: Home, title: tx('mkWelcomeT'), body: tx('mkWelcomeB') },
+    { key: 'post', Icon: PlusCircle, title: tx('mkPostT'), body: tx('mkPostB') },
+    { key: 'safe', Icon: ShieldCheck, title: tx('mkSafeT'), body: tx('mkSafeB') },
+  ] : [
     { key: 'welcome', Icon: Store, title: tx('tourWelcomeT'), body: tx('tourWelcomeB') },
     ...(helperOn ? ([{ key: 'helper', Icon: HandHelping, title: tx('tourHelperT'), body: tx('tourHelperB'), helper: true }] as Slide[]) : []),
     { key: 'wa', Icon: Headphones, title: tx('tourWaT'), body: tx('tourWaB') },
@@ -146,7 +153,7 @@ export function AppTour() {
           ))}
         </div>
         <button className="btn btn-primary btn-lg w-full" onClick={next}>
-          {last ? tx('tourStart') : tx('tourNext')}
+          {last ? tx(shopping ? 'tourStart' : 'mkStart') : tx('tourNext')}
         </button>
       </div>
     </div>
