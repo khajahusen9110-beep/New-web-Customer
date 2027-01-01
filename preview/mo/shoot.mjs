@@ -79,6 +79,7 @@ const page = await ctx.newPage();
 await wire(page);
 page.on('pageerror', (e) => console.log('pageerror', e.message));
 const shot = async (name, full = false) => { await page.waitForTimeout(900); await page.screenshot({ path: `${out}/${name}.png`, fullPage: full }); console.log('shot', name); };
+await page.addInitScript(() => localStorage.setItem('sndmart-tour-v1', 'done'));
 const go = async (path, text) => {
   await page.goto(base + '/preview-mo.html?p=' + encodeURIComponent(path), { waitUntil: 'load' });
   await page.getByText(text).first().waitFor({ timeout: 20000 }).catch(() => console.log('missing', text, 'on', path));
@@ -104,5 +105,6 @@ await page.getByText('Houses & Flats (Rent)').first().click(); await page.getByT
 await shot('09_post_property_2_details', true);
 await go('/market/sell', 'Post'); await shot('10_my_ads', true);
 await go('/profile', 'My Ads'); await shot('11_account', true);
+await page.evaluate(() => window.dispatchEvent(new Event('sndmart-open-tour'))); await page.getByText('Rent, buy or sell near you').first().waitFor({ timeout: 10000 }).catch(() => console.log('no tour')); await shot('12_tour');
 await ctx.close();
 await browser.close();
