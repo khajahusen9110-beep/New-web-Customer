@@ -10,6 +10,7 @@ import {
   dHash,
   filterArgsOn,
   type MarketBlocked,
+  type CitySections,
   type MarketCategory,
   type MarketDetail,
   type MarketField,
@@ -67,6 +68,9 @@ export async function getMarketSettings(cityId: string): Promise<MarketSettings>
     .maybeSingle();
   if (error) fail(error, 'Could not load');
   const o = (data ?? {}) as Row;
+  // the two video switches come with the "property and second-hand only" SQL; before it (or on any error) both are off
+  const v = await supabase.from('mp_settings').select('show_seller_video,show_listing_video').eq('city_id', cityId).maybeSingle().then((r) => (r.error ? null : (r.data as Row | null)), () => null);
+  const showListing = v?.show_listing_video === true;
   return {
     enabled: bool(o, 'marketplace_enabled'),
     postRadiusKm: num(o, 'post_radius_km') ?? 5,
@@ -77,9 +81,28 @@ export async function getMarketSettings(cityId: string): Promise<MarketSettings>
     boostPrice: num(o, 'boost_price') ?? 0,
     boostDays: num(o, 'boost_days') ?? 7,
     reviewHours: num(o, 'seller_review_hours') ?? 24,
-    requireListingVideo: bool(o, 'require_listing_video'),
+    // a hidden video is never asked for, even where the city once made it required (the server agrees)
+    requireListingVideo: showListing && bool(o, 'require_listing_video'),
     requirePlaceSelfie: bool(o, 'require_place_selfie'),
+    showSellerVideo: v?.show_seller_video === true,
+    showListingVideo: showListing,
   };
+}
+
+const sectionsCache = new Map<string, { at: number; value: CitySections }>();
+/**
+ * City Admin's Food and Stores switches for a city. No row, no table yet or an error = both hidden:
+ * for now Myzaar runs only Property and Second-hand. Cached for 5 minutes.
+ */
+export async function getCitySections(cityId: string | null | undefined): Promise<CitySections> {
+  if (!cityId) return { food: false, stores: false };
+  const c = sectionsCache.get(cityId);
+  if (c && Date.now() - c.at < 5 * 60_000) return c.value;
+  const { data, error } = await supabase.from('city_sections').select('food_on,stores_on').eq('city_id', cityId).maybeSingle();
+  const o = error ? null : (data as Row | null);
+  const value = { food: o?.food_on === true, stores: o?.stores_on === true };
+  sectionsCache.set(cityId, { at: Date.now(), value });
+  return value;
 }
 
 const enabledCache = new Map<string, { at: number; on: boolean }>();
@@ -108,7 +131,7 @@ export async function getCategories(): Promise<MarketCategory[]> {
   if (categoriesCache) return categoriesCache;
   const { data, error } = await supabase
     .from('mp_categories')
-    .select('id,parent_id,name_en,listing_kind,min_price,sort_order,image_path')
+    .select('id,parent_id,slug,name_en,listing_kind,min_price,sort_order,image_path')
     .order('sort_order', { ascending: true });
   if (error) fail(error, 'Could not load');
   categoriesCache = rows(data).map((o) => ({
@@ -118,6 +141,7 @@ export async function getCategories(): Promise<MarketCategory[]> {
     kind: str(o, 'listing_kind') ?? '',
     minPrice: num(o, 'min_price') ?? 0,
     imageUrl: str(o, 'image_path') ? publicUrl(MEDIA_BUCKET, String(o.image_path)) : null,
+    slug: str(o, 'slug'),
   }));
   return categoriesCache;
 }
@@ -170,7 +194,19 @@ function parseNearbyRow(o: Row): MarketListing {
     sellerType: str(o, 'seller_type'),
     expiresAt: null,
     categoryId: str(o, 'category_id'),
+    publishedAt: str(o, 'published_at'),
+    attrs: attrsOf(o.attributes),
   };
+}
+
+/** The post's details as plain text values; empty ones are left out. */
+function attrsOf(v: unknown): Record<string, string> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  return Object.fromEntries(
+    Object.entries(v as Record<string, unknown>)
+      .map(([k, x]) => [k, x == null ? '' : String(x)] as [string, string])
+      .filter(([, x]) => x.trim() !== ''),
+  );
 }
 
 export async function getNearby(p: {
@@ -184,31 +220,40 @@ export async function getNearby(p: {
   offset?: number;
   limit?: number;
   filter?: MarketFilter | null;
+  /** property / item / job: only that section's posts. An older server does not know it; then the page filters itself. */
+  kind?: string | null;
 }): Promise<{ items: MarketListing[]; total: number }> {
   const f = p.filter;
   const on = f ? filterArgsOn(f) : false;
   const attrs = on && f ? Object.fromEntries(Object.entries(f.attrs).filter(([, v]) => v.length > 0)) : {};
-  const d = await rpc(
-    'mp_nearby_listings',
-    {
-      p_city_id: p.cityId,
-      p_lat: p.lat,
-      p_lng: p.lng,
-      p_radius_km: p.radiusKm,
-      p_category_id: p.categoryId,
-      p_query: p.query,
-      p_sort: p.sort,
-      p_limit: p.limit ?? 20,
-      p_offset: p.offset ?? 0,
-      p_min_price: on && f ? f.minPrice : null,
-      p_max_price: on && f ? f.maxPrice : null,
-      p_attrs: on && Object.keys(attrs).length ? attrs : null,
-      p_seller_type: on && f ? f.sellerType : null,
-    },
-    'Could not load posts',
-  );
+  const args = {
+    p_city_id: p.cityId,
+    p_lat: p.lat,
+    p_lng: p.lng,
+    p_radius_km: p.radiusKm,
+    p_category_id: p.categoryId,
+    p_query: p.query,
+    p_sort: p.sort,
+    p_limit: p.limit ?? 20,
+    p_offset: p.offset ?? 0,
+    p_min_price: on && f ? f.minPrice : null,
+    p_max_price: on && f ? f.maxPrice : null,
+    p_attrs: on && Object.keys(attrs).length ? attrs : null,
+    p_seller_type: on && f ? f.sellerType : null,
+  };
+  let kindOnServer = !!p.kind;
+  let d: unknown;
+  if (p.kind) {
+    try {
+      d = await rpc('mp_nearby_listings', { ...args, p_listing_kind: p.kind }, 'Could not load posts');
+    } catch {
+      kindOnServer = false;
+    }
+  }
+  if (!kindOnServer) d = await rpc('mp_nearby_listings', args, 'Could not load posts');
   const list = rows(d);
-  return { items: list.map(parseNearbyRow), total: list.length ? Number(list[0].total_count ?? list.length) : 0 };
+  const items = list.map(parseNearbyRow).filter((l) => !p.kind || kindOnServer || !l.kind || l.kind === p.kind);
+  return { items, total: list.length ? Math.max(items.length, kindOnServer ? Number(list[0].total_count ?? list.length) : items.length) : 0 };
 }
 
 const DETAIL_COLS =

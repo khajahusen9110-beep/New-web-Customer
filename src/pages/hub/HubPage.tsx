@@ -3,15 +3,16 @@
 // Each preview loads on its own, so a slow section never holds up the rest.
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Bell, ChevronDown, ChevronRight, MapPin, Mic, RotateCcw, Search, User } from 'lucide-react';
+import { Bell, ChevronDown, ChevronRight, MapPin, Mic, Plus, RotateCcw, Search, User } from 'lucide-react';
 import { useSession } from '../../store/session';
 import { getOrders, getPromoBanners, getVendorNames, getHotels } from '../../lib/repository';
 import { getStoresConfig, getCustomerLocation, listStores, type StoreListItem } from '../../lib/stores';
 import { getHelperConfig } from '../../lib/helper';
 import { isStoreVendor } from '../../lib/storeVendor';
-import { getCategories, getMarketSettings, getNearby } from '../../lib/marketApi';
+import { getMarketSettings, getNearby } from '../../lib/marketApi';
 import { distanceText, marketRupees, type MarketListing } from '../../lib/market';
 import { getHubTilePhotos } from '../../lib/sections';
+import { useSections } from '../../lib/useSections';
 import { tilePhotoKey } from '../../lib/hubTiles';
 import type { PromoBanner, Vendor } from '../../lib/types';
 import { ListingImage } from '../market/parts';
@@ -38,7 +39,9 @@ function Hub() {
   const unread = useSession((s) => s.unreadNotificationCount);
   const cityId = city?.id ?? null;
   const mode = city?.service_mode ?? 'both';
-  const [tiles, setTiles] = useState<Tiles>({ food: mode !== 'grocery_only', stores: mode !== 'food_only', storesAreShops: false, market: true, helper: false });
+  // City Admin's Food and Stores switches; both off = only Property and Second-hand
+  const sections = useSections();
+  const [tiles, setTiles] = useState<Tiles>({ food: false, stores: false, storesAreShops: false, market: true, helper: false });
 
   // photos the city admin set for the tiles; the icon shows until they load, and when none is set
   const [photos, setPhotos] = useState<Record<string, string>>({});
@@ -58,15 +61,16 @@ function Hub() {
     ]).then(([s, h, m]) => {
       if (!alive) return;
       setTiles({
-        food: mode !== 'grocery_only',
-        stores: mode !== 'food_only',
+        food: mode !== 'grocery_only' && sections.food,
+        stores: mode !== 'food_only' && sections.stores,
         storesAreShops: !!s?.stores_enabled,
         market: m?.enabled ?? true,
         helper: !!h?.enabled,
       });
     });
     return () => { alive = false; };
-  }, [cityId, mode]);
+  }, [cityId, mode, sections.food, sections.stores]);
+  const shopping = tiles.food || tiles.stores;
 
   const open = (s: Section) => {
     switch (s) {
@@ -98,15 +102,21 @@ function Hub() {
 
         <button className="hub-search" onClick={() => navigate('/search')}>
           <Search size={20} />
-          <span className="mk-grow mk-clamp1">Search food, shops, homes, items</span>
+          <span className="mk-grow mk-clamp1">{shopping ? 'Search food, shops, homes, items' : 'Search homes, plots, bikes, mobiles'}</span>
           <Mic size={20} className="hub-mic" />
         </button>
 
         <SectionGrid tiles={tiles} photos={photos} onOpen={open} />
-        <div className="hub-soon"><b>Coming soon</b><span>💊 Medicine · 🛺 Pickup &amp; Drop · 🌾 Kisan</span></div>
-
-        <Offers cityId={cityId} onOpen={(b) => (b.link_type === 'hotel' && b.link_value ? navigate(`/hotel/${b.link_value}`) : open(b.placement === 'food' ? 'food' : 'stores'))} onWelcome={() => open('food')} />
-        {userId && <ForYou userId={userId} />}
+        {/* offers, "Coming soon" and "Order again" are all about orders and delivery */}
+        {shopping ? (
+          <>
+            <div className="hub-soon"><b>Coming soon</b><span>💊 Medicine · 🛺 Pickup &amp; Drop · 🌾 Kisan</span></div>
+            <Offers cityId={cityId} onOpen={(b) => (b.link_type === 'hotel' && b.link_value ? navigate(`/hotel/${b.link_value}`) : open(b.placement === 'food' ? 'food' : 'stores'))} onWelcome={() => open('food')} />
+            {userId && <ForYou userId={userId} />}
+          </>
+        ) : tiles.market && (
+          <EasyPost onPost={() => navigate(userId ? '/market/sell?auto=1' : '/auth')} cityName={city?.name ?? null} />
+        )}
         {tiles.food && cityId && <FoodPreview cityId={cityId} onAll={() => open('food')} />}
         {tiles.stores && tiles.storesAreShops && cityId && <StoresPreview cityId={cityId} userId={userId} onAll={() => open('stores')} />}
         {tiles.market && cityId && (
@@ -121,6 +131,22 @@ function Hub() {
   );
 }
 
+// ----------------------------------------------------------------------------- only Property and Second-hand
+
+/** The top card while Food and Stores are off: what the site is for now, and one button to post. */
+function EasyPost({ onPost, cityName }: { onPost: () => void; cityName: string | null }) {
+  return (
+    <section className="mk-card hub-easy" data-testid="hub-easy-post">
+      <b className="hub-easy-title">Rent, buy or sell in {cityName ?? 'your town'}</b>
+      <span className="mk-cap">Post free in 3 steps: type, price, photos.</span>
+      <div className="hub-easy-steps">
+        <span><i>1</i> Type</span><span><i>2</i> Price</span><span><i>3</i> Photos</span>
+      </div>
+      <button className="mk-btn primary block" onClick={onPost} data-testid="hub-post-ad"><Plus size={20} /> Post free ad</button>
+    </section>
+  );
+}
+
 // ----------------------------------------------------------------------------- tiles
 
 function SectionGrid({ tiles, photos, onOpen }: { tiles: Tiles; photos: Record<string, string>; onOpen: (s: Section) => void }) {
@@ -128,7 +154,7 @@ function SectionGrid({ tiles, photos, onOpen }: { tiles: Tiles; photos: Record<s
   if (tiles.food) list.push({ s: 'food', emoji: '🍛', title: 'Food', sub: 'Hotels near you', bg: '#ffe6dc' });
   if (tiles.stores) list.push({ s: 'stores', emoji: '🛒', title: tiles.storesAreShops ? 'Stores' : 'Grocery', sub: 'Kirana, sabzi', bg: '#e3f5e8' });
   if (tiles.market) {
-    list.push({ s: 'property', emoji: '🏠', title: 'Property', sub: 'Rent, PG, plots', bg: '#fff2d6' });
+    list.push({ s: 'property', emoji: '🏠', title: 'Property', sub: 'Rent, buy, plots', bg: '#fff2d6' });
     list.push({ s: 'second', emoji: '♻️', title: 'Second-hand', sub: 'Buy & sell', bg: '#e9e3ff' });
   }
   if (tiles.helper) list.push({ s: 'helper', emoji: '🧰', title: 'Helper', sub: 'Quick help', bg: '#e0e2ec' });
@@ -327,20 +353,17 @@ function MarketPreview({ kind, cityId, onAll }: { kind: 'property' | 'item'; cit
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const cats = await getCategories().catch(() => []);
-      // Property has one main category; Second-hand has several (vehicles, mobiles, furniture...)
-      const parents = cats.filter((c) => !c.parentId && c.kind === kind);
-      const parent = parents.length === 1 ? parents[0] : null;
+      // only this section's posts (Property, or Second-hand with its many groups)
       const fix = lastFix.value;
-      const r = await getNearby({ cityId, lat: fix?.lat ?? null, lng: fix?.lng ?? null, radiusKm: 30, categoryId: parent?.id ?? null, query: '', sort: fix ? 'nearest' : 'newest', limit: parent ? 10 : 30 }).catch(() => ({ items: [] as MarketListing[], total: 0 }));
-      if (alive) setList(r.items.filter((l) => l.kind === kind).slice(0, 6));
+      const r = await getNearby({ cityId, lat: fix?.lat ?? null, lng: fix?.lng ?? null, radiusKm: 30, categoryId: null, query: '', sort: fix ? 'nearest' : 'newest', limit: 10, kind }).catch(() => ({ items: [] as MarketListing[], total: 0 }));
+      if (alive) setList(r.items.filter((l) => !l.kind || l.kind === kind).slice(0, 6));
     })();
     return () => { alive = false; };
   }, [cityId, kind]);
   const isProp = kind === 'property';
   return (
     <section>
-      <Head title={isProp ? 'Property' : 'Second-hand'} sub={isProp ? 'Rent, PG, plots and houses' : 'Buy and sell in your city'} action="See all" onAction={onAll} />
+      <Head title={isProp ? 'Property' : 'Second-hand'} sub={isProp ? 'Rent, buy, PG and plots' : 'Buy and sell in your city'} action="See all" onAction={onAll} />
       {!list ? <SkRow /> : list.length === 0 ? (
         <Invite
           emoji={isProp ? '🏠' : '♻️'}

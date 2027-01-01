@@ -1,11 +1,12 @@
 import { Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { CenterSpinner } from './ui';
-import { ReceiptText, ShoppingCart, Store, User } from 'lucide-react';
+import { PlusCircle, ReceiptText, ShoppingCart, Store, Tag, User } from 'lucide-react';
 import { useCart, cartCount } from '../store/cart';
 import { OfferRibbon } from './OfferBanner';
 import { CityClosedBanner } from './CityClosedBanner';
 import { AppTour } from './AppTour';
+import { useSections } from '../lib/useSections';
 
 const TABS = [
   { to: '/', label: 'Home', Icon: Store, end: true },
@@ -14,6 +15,21 @@ const TABS = [
   { to: '/profile', label: 'Profile', Icon: User, end: false },
 ];
 
+/** City Admin turned Food and Stores off: no Cart or Orders tab, posting instead (past orders stay under Profile). */
+const MARKET_TABS = [
+  { to: '/', label: 'Home', Icon: Store, end: true },
+  { to: '/market/sell?auto=1', label: 'Post ad', Icon: PlusCircle, end: true },
+  { to: '/market/sell', label: 'My ads', Icon: Tag, end: true },
+  { to: '/profile', label: 'Profile', Icon: User, end: false },
+];
+
+/** The tabs for this city: a cart that still holds items keeps the Cart tab. */
+function useTabs() {
+  const { shopping } = useSections();
+  const count = useCart((s) => cartCount(s.groceryCart) + cartCount(s.hotelCart));
+  return { tabs: shopping || count > 0 ? TABS : MARKET_TABS, shopping };
+}
+
 function CartBadge() {
   const count = useCart((s) => cartCount(s.groceryCart) + cartCount(s.hotelCart));
   return count > 0 ? <span className="badge">{count}</span> : null;
@@ -21,6 +37,7 @@ function CartBadge() {
 
 /** Shell for the four top-level tabs: bottom bar on phones, top bar on desktop. */
 export function TabLayout() {
+  const { tabs: TABS, shopping } = useTabs();
   return (
     <div className="tab-layout">
       <nav className="desktop-nav">
@@ -44,8 +61,9 @@ export function TabLayout() {
       </nav>
       <main className="tab-content">
         <AppTour />
-        <CityClosedBanner />
-        <OfferRibbon />
+        {/* the closed notice and the offer ribbon are about orders and delivery */}
+        {shopping && <CityClosedBanner />}
+        {shopping && <OfferRibbon />}
         <Suspense fallback={<CenterSpinner />}>
           <Outlet />
         </Suspense>
@@ -67,10 +85,11 @@ export function TabLayout() {
 
 /** Shell for detail pages (no tab bar). */
 export function PlainLayout() {
+  const { shopping } = useSections();
   return (
     <main className="plain-content">
-      <CityClosedBanner />
-      <OfferRibbon />
+      {shopping && <CityClosedBanner />}
+      {shopping && <OfferRibbon />}
       <Suspense fallback={<CenterSpinner />}>
           <Outlet />
         </Suspense>

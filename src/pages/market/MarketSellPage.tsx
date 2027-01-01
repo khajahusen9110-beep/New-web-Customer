@@ -1,7 +1,7 @@
 // Sell on Sndmart: become a seller (once), wait for the check, then my listings with sold / still available / renew.
 // Same as the app's MarketSellScreen.
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Ban, Check, Hourglass, IdCard, Lock, Package, Plus, RefreshCw, RotateCw, CalendarCheck, CheckCircle2, Video, BadgeCheck } from 'lucide-react';
 import { useSession } from '../../store/session';
 import {
@@ -16,6 +16,13 @@ import { EmptyState, Field, ListingImage, MarketNav, Notice, PriceText, SectionH
 
 export default function MarketSellPage() {
   const navigate = useNavigate();
+  // opened from a section's own Sell button (/market/sell?section=item&auto=1): only that section's categories,
+  // and a seller who can post goes straight to the form
+  const [params] = useSearchParams();
+  const section = params.get('section') || null;
+  const auto = params.get('auto') === '1';
+  const postUrl = section ? `/market/post?section=${encodeURIComponent(section)}` : '/market/post';
+  const autoDone = useRef(false);
   const { userId, selectedCity: city, userPhone } = useSession();
   const [settings, setSettings] = useState<MarketSettings | null>(null);
   const [seller, setSeller] = useState<MarketSeller | null>(null);
@@ -48,6 +55,13 @@ export default function MarketSellPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, reload]);
 
+  useEffect(() => {
+    if (!auto || autoDone.current || !loaded || !seller) return;
+    if (['pending', 'rejected', 'blocked'].includes(seller.status)) return;
+    autoDone.current = true;
+    navigate(postUrl, { replace: true });
+  }, [auto, loaded, seller, navigate, postUrl]);
+
   const act = (fn: () => Promise<unknown>) => fn().then(() => setReload((r) => r + 1)).catch((e: Error) => setError(e.message));
   const s = seller;
 
@@ -57,14 +71,14 @@ export default function MarketSellPage() {
       <div className="mk-wrap">
         {!loaded ? <div className="mk-skel" style={{ height: 220 }} /> : !s || s.status === 'rejected' ? (
           <BecomeSeller userId={userId ?? ''} cityId={city?.id ?? ''} knownPhone={userPhone} rejection={s?.rejectionReason ?? null}
-            reviewHours={settings?.reviewHours ?? null} onDone={() => setReload((r) => r + 1)} />
+            reviewHours={settings?.reviewHours ?? null} showVideo={settings?.showSellerVideo === true} onDone={() => setReload((r) => r + 1)} />
         ) : s.status === 'pending' ? (
           <SellerPending reviewHours={settings?.reviewHours ?? null} onCheck={() => setReload((r) => r + 1)} />
         ) : s.status === 'blocked' ? (
           <EmptyState icon={<Ban size={28} />} title="Your seller account is blocked" body="Please contact Sndmart support if you think this is a mistake." />
         ) : (
           <div className="mk-stack">
-            <button className="mk-btn primary block" onClick={() => navigate('/market/post')}><Plus size={20} />Post a new listing</button>
+            <button className="mk-btn primary block" onClick={() => navigate(postUrl)}><Plus size={20} />{section === 'item' ? 'Sell an item' : section === 'property' ? 'Post a property' : section === 'job' ? 'Post a job' : 'Post a new listing'}</button>
             {error && <Notice text={error} />}
             <SectionHead title="My listings" sub={mine.length ? `${mine.length} ${mine.length === 1 ? 'post' : 'posts'}` : null} />
             {mine.length === 0 && <EmptyState icon={<Package size={28} />} title="Nothing posted yet" body="Your posts show here. You can mark them sold or say they are still available." />}
@@ -128,8 +142,10 @@ function SellerPending({ reviewHours, onCheck }: { reviewHours: number | null; o
   );
 }
 
-function BecomeSeller({ userId, cityId, knownPhone, rejection, reviewHours, onDone }: {
-  userId: string; cityId: string; knownPhone: string | null; rejection: string | null; reviewHours: number | null; onDone: () => void;
+function BecomeSeller({ userId, cityId, knownPhone, rejection, reviewHours, showVideo, onDone }: {
+  userId: string; cityId: string; knownPhone: string | null; rejection: string | null; reviewHours: number | null;
+  /** City Admin > Marketplace > "Selfie video" switch; off = the step is not shown at all */
+  showVideo: boolean; onDone: () => void;
 }) {
   const [name, setName] = useState('');
   const [type, setType] = useState('individual');
@@ -165,7 +181,7 @@ function BecomeSeller({ userId, cityId, knownPhone, rejection, reviewHours, onDo
       <div className="mk-stack" style={{ gap: 6 }}>
         <span className="mk-avatar" style={{ width: 52, height: 52 }}><BadgeCheck size={26} /></span>
         <h1 className="mk-h1">Become a trusted seller</h1>
-        <p className="mk-body" style={{ color: 'var(--mk-ink2)', margin: 0 }}>Tell us your name and phone. That is all you need to start. A short selfie video is optional, and it gets you the Verified tag faster.</p>
+        <p className="mk-body" style={{ color: 'var(--mk-ink2)', margin: 0 }}>{showVideo ? 'Tell us your name and phone. That is all you need to start. A short selfie video is optional, and it gets you the Verified tag faster.' : 'Tell us your name and phone. That is all you need to start. You do this only once.'}</p>
         {reviewHours && <div className="mk-cap">Sndmart usually checks new sellers within {reviewTimeText(reviewHours)}.</div>}
       </div>
       {rejection && <Notice text={`Last time it was not approved: ${rejection}. You can try again.`} />}
@@ -199,17 +215,17 @@ function BecomeSeller({ userId, cityId, knownPhone, rejection, reviewHours, onDo
         setIdPhoto(b);
         setIdUrl(URL.createObjectURL(b));
       }} />
-      <button className={`mk-tile${video ? ' done' : ''}`} onClick={() => videoInput.current?.click()}>
+      {showVideo && <button className={`mk-tile${video ? ' done' : ''}`} onClick={() => videoInput.current?.click()}>
         <span className="ic">{video ? <Check size={26} /> : <Video size={26} />}</span>
         <span className="mk-grow"><b style={{ fontSize: 14 }}>Selfie video (optional)</b><div className="mk-cap" style={{ color: video ? 'var(--mk-brand)' : 'var(--mk-ink2)' }}>{video ? 'Recorded' : '15 seconds. Say your name and what you will sell.'}</div></span>
         <span className="act">{video ? 'Record again' : 'Record'}</span>
-      </button>
+      </button>}
       <button className={`mk-tile${idPhoto ? ' done' : ''}`} onClick={() => idInput.current?.click()}>
         <span className="ic">{idUrl ? <img src={idUrl} alt="ID photo" /> : <IdCard size={26} />}</span>
         <span className="mk-grow"><b style={{ fontSize: 14 }}>ID photo (optional)</b><div className="mk-cap" style={{ color: idPhoto ? 'var(--mk-brand)' : 'var(--mk-ink2)' }}>{idPhoto ? 'Added' : 'Aadhaar, Voter ID... helps us check you faster'}</div></span>
         <span className="act">{idPhoto ? 'Change' : 'Add'}</span>
       </button>
-      <div className="mk-row mk-cap"><Lock size={16} />Your video and ID are private. Only the Sndmart team sees them.</div>
+      <div className="mk-row mk-cap"><Lock size={16} />{showVideo ? 'Your video and ID are private. Only the Sndmart team sees them.' : 'Your phone and ID are private. Only the Sndmart team sees them.'}</div>
       {error && <Notice text={error} />}
       {missing.length > 0 && <div className="mk-cap">Add {joinAnd(missing)} to continue.</div>}
       <button className="mk-btn primary block" disabled={missing.length > 0 || !cityId || busy} onClick={send}>{busy ? 'Sending...' : 'Send for checking'}</button>

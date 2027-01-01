@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Mic, SearchX, X } from 'lucide-react';
 import { useSession } from '../../store/session';
 import { searchHotelDishes } from '../../lib/repository';
+import { useSections } from '../../lib/useSections';
+import { searchHint, searchTries } from '../../lib/marketSections';
 import { getCustomerLocation, getStoresConfig, searchStoreProducts } from '../../lib/stores';
 import { getNearby } from '../../lib/marketApi';
 import { distanceText, marketRupees } from '../../lib/market';
@@ -26,6 +28,8 @@ export default function HubSearchPage() {
   const [loading, setLoading] = useState(false);
   const [only, setOnly] = useState<Group | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  // City Admin's Food and Stores switches: off = no dishes or shop products, and nothing about them in the texts
+  const sections = useSections();
   useEffect(() => { input.current?.focus(); }, []);
 
   useEffect(() => {
@@ -37,12 +41,12 @@ export default function HubSearchPage() {
       setLoading(true);
       const fix = lastFix.value;
       const [food, stores, market] = await Promise.all([
-        searchHotelDishes(cityId, query, 20).then((list) => list.filter((p) => p.vendorId).map<Hit>((p) => ({
+        (!sections.food ? Promise.resolve([] as Hit[]) : searchHotelDishes(cityId, query, 20).then((list) => list.filter((p) => p.vendorId).map<Hit>((p) => ({
           id: p.id, title: p.name, sub: [p.vendorName, p.hotelOpen === false ? 'closed now' : null].filter(Boolean).join(' · '), price: marketRupees(p.effectivePrice),
           image: p.imageUrl ?? null, emoji: '🍛', go: `/hotel/${p.vendorId}?name=${encodeURIComponent(p.vendorName ?? 'Hotel')}`,
-        }))).catch(() => []),
+        })))).catch(() => []),
         getStoresConfig(cityId).then(async (cfg) => {
-          if (!cfg.stores_enabled) return [];
+          if (!cfg.stores_enabled || !sections.stores) return [];
           const loc = await getCustomerLocation(userId).catch(() => null);
           return (await searchStoreProducts(cityId, loc, query, 'cheapest')).slice(0, 20).map<Hit>((h) => ({
             id: h.product_id, title: h.name, sub: [h.store_name, h.distance_km != null ? distanceText(h.distance_km) : null].filter(Boolean).join(' · '),
@@ -65,7 +69,7 @@ export default function HubSearchPage() {
       setLoading(false);
     }, 350); // wait until the person stops typing
     return () => { alive = false; clearTimeout(t); };
-  }, [q, city?.id, userId]);
+  }, [q, city?.id, userId, sections.food, sections.stores]);
 
   const listen = () => {
     const w = window as unknown as { SpeechRecognition?: new () => { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; start: () => void }; webkitSpeechRecognition?: typeof w.SpeechRecognition };
@@ -85,7 +89,7 @@ export default function HubSearchPage() {
         <div className="hs-top">
           <button className="mk-ibtn" aria-label="Back" onClick={() => navigate(-1)}><ArrowLeft size={22} /></button>
           <div className="hs-box">
-            <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search food, shops, homes, items" enterKeyHint="search" aria-label="Search everything" />
+            <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchHint(sections.food, sections.stores)} enterKeyHint="search" aria-label="Search everything" />
             {q ? <button className="mk-ibtn" aria-label="Clear" onClick={() => setQ('')}><X size={18} /></button>
               : <button className="mk-ibtn" aria-label="Speak" onClick={listen}><Mic size={20} color="var(--mk-brand)" /></button>}
           </div>
@@ -99,12 +103,12 @@ export default function HubSearchPage() {
         {q.trim().length < 2 ? (
           <div style={{ marginTop: 12 }}>
             <p className="mk-cap">Try</p>
-            <div className="mk-chips">{['Biryani', 'Milk', '2 BHK', 'Bike'].map((w) => <button key={w} className="mk-pill" onClick={() => setQ(w)}>{w}</button>)}</div>
+            <div className="mk-chips">{searchTries(sections.food, sections.stores).map((w) => <button key={w} className="mk-pill" onClick={() => setQ(w)}>{w}</button>)}</div>
           </div>
         ) : loading && total === 0 ? (
           [0, 1, 2, 3].map((i) => <div key={i} className="hub-card sk" style={{ height: 64, marginTop: 10 }} />)
         ) : total === 0 ? (
-          <EmptyState icon={<SearchX size={28} />} title={`Nothing found for "${q.trim()}"`} body="Try another word, or open a section from the home." />
+          <EmptyState icon={<SearchX size={28} />} title={`Nothing found for "${q.trim()}"`} body={sections.shopping ? 'Try another word, or open a section from the home.' : 'Try another word, like 2 BHK, plot or bike.'} />
         ) : (
           groups.map((g) => {
             const hits = res[g] ?? [];

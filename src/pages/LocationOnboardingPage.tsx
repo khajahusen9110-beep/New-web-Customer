@@ -21,6 +21,7 @@ import { getCurrentPosition, getPermissionState, GeoError, matchWithBackendCitie
 import { addAddress, findCityForLocation, getActiveCities, setDefaultAddress, updateProfileCityId } from '../lib/repository';
 import type { City } from '../lib/types';
 import { DEFAULT_CENTER, errorMessage, isValidIndianCoordinate, toE164 } from '../lib/utils';
+import { useSections } from '../lib/useSections';
 import { useSession } from '../store/session';
 
 type Phase = 'permission' | 'denied' | 'form';
@@ -28,6 +29,8 @@ type Phase = 'permission' | 'denied' | 'form';
 export default function LocationOnboardingPage() {
   const navigate = useNavigate();
   const { userId, userName, userPhone, selectedCity, setSelectedCity, setHasSavedAddress } = useSession();
+  // City Admin's Food and Stores switches: both off = no talk of delivery here
+  const { shopping } = useSections();
 
   const [phase, setPhase] = useState<Phase>('permission');
   const [detecting, setDetecting] = useState(false);
@@ -188,7 +191,7 @@ export default function LocationOnboardingPage() {
           </div>
           <h2>{denied ? 'Location Access Required' : 'Location Permission Required'}</h2>
           <p className="muted center">
-            Sndmart needs your location to show nearby hotels and groceries, and for accurate delivery.
+            {shopping ? 'Sndmart needs your location to show nearby hotels and groceries, and for accurate delivery.' : 'Sndmart needs your location to show homes and second-hand things near you.'}
           </p>
           {denied ? (
             <div className="alert alert-danger">
@@ -198,9 +201,9 @@ export default function LocationOnboardingPage() {
           ) : (
             <div className="card pad stack">
               {[
-                { Icon: Store, t: 'Discover Nearby Stores', d: 'Browse restaurants, fresh groceries and food vendors delivering near you.' },
-                { Icon: Navigation, t: 'Accurate Doorstep Delivery', d: 'Our delivery partners navigate directly to your house without calling.' },
-                { Icon: ShieldCheck, t: 'Privacy Guaranteed', d: 'Your location is only used to service active orders and find nearby hubs.' },
+                shopping ? { Icon: Store, t: 'Discover Nearby Stores', d: 'Browse restaurants, fresh groceries and food vendors delivering near you.' } : { Icon: Store, t: 'Homes and things near you', d: 'See the closest posts first, with the distance.' },
+                shopping ? { Icon: Navigation, t: 'Accurate Doorstep Delivery', d: 'Our delivery partners navigate directly to your house without calling.' } : { Icon: Navigation, t: 'Post from where you are', d: 'A post is shown near the place it was made.' },
+                { Icon: ShieldCheck, t: 'Privacy Guaranteed', d: shopping ? 'Your location is only used to service active orders and find nearby hubs.' : 'Your location is only used to find posts near you and to check your own posts.' },
               ].map(({ Icon, t, d }) => (
                 <div key={t} className="row gap-12 align-start">
                   <span className="icon-square">
@@ -228,15 +231,15 @@ export default function LocationOnboardingPage() {
 
   return (
     <div className="narrow-page">
-      <PageHeader title="Set Delivery Location" back={false} />
+      <PageHeader title={shopping ? 'Set Delivery Location' : 'Set Your Location'} back={false} />
       <div className="stack pad">
         <div className="center-col">
           <div className="hero-icon">
             <MapPin size={36} />
           </div>
-          <h2 className="text-primary">Where should we deliver?</h2>
+          <h2 className="text-primary">{shopping ? 'Where should we deliver?' : 'Where do you live?'}</h2>
           <p className="muted small center">
-            Confirm your delivery location and pin your exact doorstep to view fresh groceries &amp; hotel menus in your area.
+            {shopping ? 'Confirm your delivery location and pin your exact doorstep to view fresh groceries & hotel menus in your area.' : 'Pin your place to see homes, plots and second-hand things near you.'}
           </p>
         </div>
 
@@ -245,7 +248,7 @@ export default function LocationOnboardingPage() {
             <Spinner size={24} />
             <span>
               <strong>Detecting your location via GPS...</strong>
-              <span className="muted small block">Locating nearest Sndmart delivery hub</span>
+              <span className="muted small block">{shopping ? 'Locating nearest Sndmart delivery hub' : 'Finding your town'}</span>
             </span>
           </div>
         )}
@@ -277,7 +280,7 @@ export default function LocationOnboardingPage() {
             <div className="row gap-8">
               <Building2 size={22} className="text-primary" />
               <span>
-                <strong>Select Your Delivery City</strong>
+                <strong>{shopping ? 'Select Your Delivery City' : 'Select Your City'}</strong>
                 <span className="muted small block">Tap your city below to proceed to address confirmation</span>
               </span>
             </div>
@@ -302,8 +305,8 @@ export default function LocationOnboardingPage() {
 
         <div className="card pad stack">
           <div>
-            <h3>Confirm Delivery Address</h3>
-            <p className="muted small">Pin your exact doorstep &amp; confirm delivery details</p>
+            <h3>{shopping ? 'Confirm Delivery Address' : 'Confirm Your Address'}</h3>
+            <p className="muted small">{shopping ? 'Pin your exact doorstep & confirm delivery details' : 'Pin your place and save it'}</p>
           </div>
           <PlaceSearch onPick={(r) => void movePin([r.lat, r.lng], true)} />
           <div className="map-wrap">

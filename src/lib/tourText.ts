@@ -18,6 +18,13 @@ export const TOUR_TEXT: Record<TourLang, Record<string, string>> = {
     tourHelperT: "New: Quick Helper",
     tourHelperB: "Need a hand for a short while? Book a nearby helper for 30, 60 or 90 minutes and pay only for the time you use.",
     tourTryHelper: "Try Quick Helper",
+    mkWelcomeT: "Rent, buy or sell near you",
+    mkWelcomeB: "Homes for rent, plots, PG rooms, bikes, mobiles and more in your town. Posting is free.",
+    mkPostT: "Post an ad in 3 steps",
+    mkPostB: "Pick the type, add the price, add 2 photos. Buyers call or chat with you.",
+    mkSafeT: "Safe and checked",
+    mkSafeB: "Every seller logs in with a phone number, property posts are checked before they show, and anyone can report a post.",
+    mkStart: "Start",
   },
   kn: {
     tourSkip: "ಬಿಟ್ಟುಬಿಡಿ",
@@ -34,6 +41,13 @@ export const TOUR_TEXT: Record<TourLang, Record<string, string>> = {
     tourHelperT: "ಹೊಸದು: ಕ್ವಿಕ್ ಹೆಲ್ಪರ್",
     tourHelperB: "ಸ್ವಲ್ಪ ಹೊತ್ತು ಸಹಾಯ ಬೇಕೇ? 30, 60 ಅಥವಾ 90 ನಿಮಿಷಗಳಿಗೆ ಹತ್ತಿರದ ಸಹಾಯಕರನ್ನು ಬುಕ್ ಮಾಡಿ, ಬಳಸಿದ ಸಮಯಕ್ಕೆ ಮಾತ್ರ ಪಾವತಿಸಿ.",
     tourTryHelper: "ಕ್ವಿಕ್ ಹೆಲ್ಪರ್ ನೋಡಿ",
+    mkWelcomeT: "ಹತ್ತಿರದಲ್ಲೇ ಬಾಡಿಗೆ, ಖರೀದಿ, ಮಾರಾಟ",
+    mkWelcomeB: "ಬಾಡಿಗೆ ಮನೆ, ಸೈಟ್, PG ರೂಮ್, ಬೈಕ್, ಮೊಬೈಲ್ ಮತ್ತು ಇನ್ನಷ್ಟು ನಿಮ್ಮ ಊರಿನಲ್ಲೇ. ಜಾಹೀರಾತು ಹಾಕುವುದು ಉಚಿತ.",
+    mkPostT: "3 ಹಂತದಲ್ಲಿ ಜಾಹೀರಾತು",
+    mkPostB: "ವಿಧ ಆರಿಸಿ, ಬೆಲೆ ಹಾಕಿ, 2 ಫೋಟೋ ಸೇರಿಸಿ. ಖರೀದಿದಾರರು ನಿಮಗೆ ಕರೆ ಅಥವಾ ಚಾಟ್ ಮಾಡುತ್ತಾರೆ.",
+    mkSafeT: "ಸುರಕ್ಷಿತ ಮತ್ತು ಪರಿಶೀಲಿತ",
+    mkSafeB: "ಪ್ರತಿ ಮಾರಾಟಗಾರರು ಫೋನ್ ನಂಬರ್‌ನಿಂದ ಲಾಗಿನ್ ಆಗುತ್ತಾರೆ, ಪ್ರಾಪರ್ಟಿ ಜಾಹೀರಾತುಗಳನ್ನು ತೋರಿಸುವ ಮೊದಲು ಪರಿಶೀಲಿಸಲಾಗುತ್ತದೆ, ಯಾರು ಬೇಕಾದರೂ ವರದಿ ಮಾಡಬಹುದು.",
+    mkStart: "ಶುರು ಮಾಡಿ",
   },
 };
 
