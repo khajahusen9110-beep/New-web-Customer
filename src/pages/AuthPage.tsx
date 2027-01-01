@@ -13,6 +13,7 @@ import {
   verifyPhoneOtp,
 } from '../lib/repository';
 import { errorMessage, isValidPhoneNumber, to10Digits, toE164 } from '../lib/utils';
+import { useSections } from '../lib/useSections';
 import { useSession } from '../store/session';
 import { useCart } from '../store/cart';
 import { trackEvent } from '../lib/analytics';
@@ -45,6 +46,8 @@ function OtpInput({ value, onChange, disabled }: { value: string; onChange: (v: 
 }
 
 export default function AuthPage() {
+  // City Admin's Food and Stores switches: both off = the page talks about homes and second-hand, not delivery
+  const { shopping } = useSections();
   const navigate = useNavigate();
   const session = useSession();
   const [step, setStep] = useState<Step>('phone');
@@ -269,7 +272,22 @@ export default function AuthPage() {
           </form>
         )}
 
-        {step === 'phone' && (
+        {step === 'phone' && !shopping && (
+          <section className="auth-about" aria-labelledby="about-sndmart">
+            <h2 id="about-sndmart">Homes and second-hand in Sindhanur</h2>
+            <p>Rent or buy a house, shop or plot, and buy or sell bikes, mobiles, furniture and more near you in Sindhanur, Karnataka.</p>
+            <ul>
+              <li>Houses, PG rooms, shops and plots</li>
+              <li>Second-hand bikes, cars, mobiles, furniture and more</li>
+              <li>Post free in 3 steps</li>
+            </ul>
+            <a href="https://play.google.com/store/apps/details?id=in.sndmart.app" target="_blank" rel="noopener noreferrer">
+              Get the Sndmart app on Google Play
+            </a>
+          </section>
+        )}
+
+        {step === 'phone' && shopping && (
           <section className="auth-about" aria-labelledby="about-sndmart">
             <h2 id="about-sndmart">Grocery &amp; food delivery in Sindhanur</h2>
             <p>
@@ -339,7 +357,7 @@ export default function AuthPage() {
               <UserRound size={40} />
             </div>
             <h2>What's your name?</h2>
-            <p className="muted center">Please enter your full name so delivery partners know who to look for.</p>
+            <p className="muted center">{shopping ? 'Please enter your full name so delivery partners know who to look for.' : 'Please enter your full name. Buyers see it on your ads.'}</p>
             <label className="field">
               <span>Full Name</span>
               <div className="input-icon">

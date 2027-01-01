@@ -3,7 +3,8 @@ import { WhatsAppOffersCheck } from '../components/WhatsAppOffersCheck';
 import { fetchOffersChoice, saveOffersChoice } from '../lib/offersChoice';
 import { OPEN_TOUR_EVENT } from '../components/AppTour';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Briefcase, Building2, ChevronRight, CircleHelp, Gift, LogOut, MapPin, Star, User, UserRound, Sparkles, Trash2, Wallet } from 'lucide-react';
+import { Bell, Briefcase, Building2, ChevronRight, CircleHelp, Gift, LogOut, MapPin, ReceiptText, Star, Tag, User, UserRound, Sparkles, Trash2, Wallet } from 'lucide-react';
+import { useSections } from '../lib/useSections';
 import { ConfirmDialog, PageHeader } from '../components/ui';
 import { openCityPicker } from '../components/CityPicker';
 import { signOut } from '../lib/repository';
@@ -18,24 +19,30 @@ export default function ProfilePage() {
   const { userName, userEmail, userPhone, selectedCity, unreadNotificationCount, logout } = useSession();
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [offersOn, setOffersOn] = useState(true);
+  // City Admin's Food and Stores switches: both off = no talk of delivery, and orders move here from the tab bar
+  const { shopping } = useSections();
   useEffect(() => { void fetchOffersChoice().then((c) => setOffersOn(c.checked)); }, []);
 
   const items = [
     { Icon: User, title: 'Edit Profile', sub: 'Update your name and phone number', go: () => navigate('/profile/edit') },
+    ...(shopping ? [] : [
+      { Icon: Tag, title: 'My Ads', sub: 'Your property and second-hand posts', go: () => navigate('/market/sell') },
+      { Icon: ReceiptText, title: 'Past Orders', sub: 'Orders you placed before', go: () => navigate('/orders') },
+    ]),
     {
       Icon: Building2,
-      title: 'Delivery City',
+      title: shopping ? 'Delivery City' : 'Your City',
       sub: selectedCity ? `${selectedCity.name}${selectedCity.state ? `, ${selectedCity.state}` : ''}` : 'Not selected',
       go: openCityPicker,
     },
     {
       Icon: Bell,
       title: 'Notifications & Alerts',
-      sub: unreadNotificationCount > 0 ? `${unreadNotificationCount} unread updates` : 'Order status & city updates',
+      sub: unreadNotificationCount > 0 ? `${unreadNotificationCount} unread updates` : shopping ? 'Order status & city updates' : 'Updates on your ads',
       go: () => navigate('/notifications'),
     },
     { Icon: Sparkles, title: 'App tour', sub: 'See what is new in Sndmart', go: () => window.dispatchEvent(new Event(OPEN_TOUR_EVENT)) },
-    { Icon: MapPin, title: 'Saved Addresses', sub: 'Manage delivery addresses', go: () => navigate('/addresses') },
+    { Icon: MapPin, title: 'Saved Addresses', sub: shopping ? 'Manage delivery addresses' : 'Your home and places', go: () => navigate('/addresses') },
     {
       Icon: Wallet,
       title: 'Sndmart Wallet',

@@ -62,3 +62,10 @@
 .hs-hit b { display: block; font-size: 14px; }
 .hs-thumb { width: 44px; height: 44px; border-radius: 12px; background: var(--mk-sunken); display: grid; place-items: center; font-size: 22px; overflow: hidden; flex: none; }
 .hs-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+/* only Property and Second-hand: the "post free" card under the tiles */
+.hub-easy { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 4px; }
+.hub-easy-title { font-size: 18px; line-height: 24px; }
+.hub-easy-steps { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; }
+.hub-easy-steps span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--mk-brand-soft, #e3f5e8); font-size: 13px; }
+.hub-easy-steps i { font-style: normal; font-weight: 700; }

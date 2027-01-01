@@ -1,7 +1,7 @@
-// Post a listing in 4 short steps: category, details + location pin, photos and proof, review and post.
+// Post a listing in 3 short steps: type, price and details + location pin, photos and post. Same as the app.
 // Same flow and checks as the app's MarketPostScreen.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Camera, Check, CheckCircle2, ChevronRight, Hourglass, ImagePlus, LocateFixed, Map as MapIcon, MapPin, Upload, Video, X } from 'lucide-react';
 import { useSession } from '../../store/session';
 import {
@@ -12,16 +12,19 @@ import {
   addMedia, compressMarketPhoto, createDraft, deviceHash, getCategories, getDetail, getFields, getMarketSettings, perceptualHash, publishListing, scamCheck,
   sha256Hex, uploadMarketFile, MEDIA_BUCKET, PRIVATE_BUCKET,
 } from '../../lib/marketApi';
+import { autoTitle, postTitle } from '../../lib/marketSections';
 import { CategoryIcon, Field, Notice, PriceText, TopBar } from './parts';
 import { currentFix, type Fix } from './location';
 
 const PinPickerMap = lazy(() => import('../../components/MapView').then((m) => ({ default: m.PinPickerMap })));
-const STEP_NAMES = ['Category', 'Details', 'Photos and video', 'Review and post'];
+const STEP_NAMES = ['Type', 'Price and details', 'Photos and post'];
 
 interface Photo { blob: Blob; url: string }
 
 export default function MarketPostPage() {
   const navigate = useNavigate();
+  // property / item / job when opened from that section's Sell button: only its categories are offered
+  const section = useSearchParams()[0].get('section') || null;
   const { userId, selectedCity: city, deviceId } = useSession();
   const [cats, setCats] = useState<MarketCategory[]>([]);
   const [parentId, setParentId] = useState<string | null>(null);
@@ -52,6 +55,10 @@ export default function MarketPostPage() {
   const [radiusKm, setRadiusKm] = useState(5);
   const [needSelfie, setNeedSelfie] = useState(false);
   const [needVideo, setNeedVideo] = useState(false);
+  // City Admin > Marketplace > "Video on posts" switch; off = no video step at all (Property and Second-hand)
+  const [showVideo, setShowVideo] = useState(false);
+  // questions that are not required wait behind one tap
+  const [showMore, setShowMore] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
   const selfieInput = useRef<HTMLInputElement>(null);
   const videoInput = useRef<HTMLInputElement>(null);
@@ -64,12 +71,16 @@ export default function MarketPostPage() {
     getCategories().then(setCats).catch((e: Error) => setError(e.message));
   }, []);
   useEffect(() => {
-    if (city?.id) getMarketSettings(city.id).then((s) => { setRadiusKm(s.postRadiusKm); setNeedSelfie(s.requirePlaceSelfie); setNeedVideo(s.requireListingVideo); }).catch(() => undefined);
+    if (city?.id) getMarketSettings(city.id).then((s) => { setRadiusKm(s.postRadiusKm); setNeedSelfie(s.requirePlaceSelfie); setShowVideo(s.showListingVideo); setNeedVideo(s.showListingVideo && s.requireListingVideo); }).catch(() => undefined);
     locate();
   }, [city?.id]);
   useEffect(() => () => { photos.forEach((p) => URL.revokeObjectURL(p.url)); if (selfie) URL.revokeObjectURL(selfie.url); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const parents = cats.filter((c) => !c.parentId);
+  const parents = cats.filter((c) => !c.parentId && (!section || c.kind === section));
+  // a section with one main group (Property, Jobs) opens straight on its types
+  useEffect(() => {
+    if (section && parentId == null && parents.length === 1) setParentId(parents[0].id);
+  }, [section, parents.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const children = cats.filter((c) => c.parentId === parentId);
   const cat = cats.find((c) => c.id === catId) ?? null;
   const isItem = cat?.kind === 'item';
@@ -79,6 +90,7 @@ export default function MarketPostPage() {
   useEffect(() => {
     setValues({});
     setFields([]);
+    setShowMore(false);
     setPeriod(cat && !isSale && isRent ? 'month' : 'once');
     if (catId) getFields(catId).then(setFields).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -91,8 +103,10 @@ export default function MarketPostPage() {
   const priceWord = isSale ? 'price' : isRent ? 'rent' : 'price';
   const priceOk = price !== '' && Number.isFinite(Number(price));
 
+  // the title is optional: left empty, it is made from the type and the answers ("2 BHK · Houses & Flats (Rent) · Gandhi Nagar")
+  const finalTitle = title.trim().length >= 3 ? title.trim() : autoTitle(cat?.name, values, locality);
   const missingDetails = useMemo(() => [
-    ...(title.trim().length < 3 ? ['a title'] : []),
+    ...(title.trim() && title.trim().length < 3 ? ['a longer title'] : []),
     ...(!priceOk ? [`the ${priceWord}`] : []),
     ...fields.filter((f) => f.required && !values[f.key]?.trim()).map((f) => f.label),
     ...fields.filter((f) => yearProblem(f.key, values[f.key]) != null).map((f) => `a correct ${f.label.toLowerCase()}`),
@@ -128,7 +142,7 @@ export default function MarketPostPage() {
       if (!fix) throw new Error('Turn on location and allow it for Sndmart in your browser, then try again.');
       const attrs = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ''));
       const id = await createDraft({
-        categoryId: catId, title: title.trim(), description: desc.trim(), price: Number(price), period: isSale ? 'once' : period,
+        categoryId: catId, title: finalTitle, description: desc.trim(), price: Number(price), period: isSale ? 'once' : period,
         deposit: isSale || !deposit ? null : Number(deposit), condition, lat: pinAt?.[0] ?? fix.lat, lng: pinAt?.[1] ?? fix.lng,
         locality: locality.trim() || null, attributes: attrs, deviceLat: fix.lat, deviceLng: fix.lng, deviceHash: await deviceHash(deviceId),
       });
@@ -171,7 +185,7 @@ export default function MarketPostPage() {
     const live = result === 'live';
     return (
       <div className="mk">
-        <TopBar title="New listing" onBack={() => navigate('/market/sell')} />
+        <TopBar title={postTitle(section)} onBack={() => navigate('/market/sell')} />
         <div className="mk-wrap mk-stack" style={{ alignItems: 'center', textAlign: 'center', paddingTop: 48 }} data-testid="market-posted">
           <span className={`mk-avatar mk-tone-${live ? 'success' : 'info'}`} style={{ width: 88, height: 88 }}>{live ? <CheckCircle2 size={44} /> : <Hourglass size={44} />}</span>
           <h1 className="mk-h1">{live ? 'Your listing is live!' : 'Sent for checking'}</h1>
@@ -187,7 +201,7 @@ export default function MarketPostPage() {
   const missing = step === 1 ? missingDetails : missingMedia;
   return (
     <div className="mk" style={{ paddingBottom: 140 }} data-testid="market-post">
-      <TopBar title="New listing" sub={`Step ${step + 1} of 4 · ${STEP_NAMES[step]}`} onBack={back} />
+      <TopBar title={postTitle(section)} sub={`Step ${step + 1} of ${STEP_NAMES.length} · ${STEP_NAMES[step]}`} onBack={back} />
       <div className="mk-wrap">
         <div className="mk-stepbar">
           {STEP_NAMES.map((n, i) => (
@@ -197,8 +211,12 @@ export default function MarketPostPage() {
 
         {step === 0 && (
           <div className="mk-stack">
-            <h1 className="mk-h1">What are you posting?</h1>
-            <Notice tone="info" icon={<LocateFixed size={18} />} text="Stand near the item or property when you post. Your phone location must match." />
+            <h1 className="mk-h1">{section === 'item' ? 'What are you selling?' : section === 'property' ? 'What kind of property?' : section === 'job' ? 'What kind of job?' : 'What are you posting?'}</h1>
+            <Notice tone="info" icon={<LocateFixed size={18} />} text={
+              section === 'item' ? 'Stand near the item when you post. Your phone location must match.'
+                : section === 'property' ? 'Stand at the property when you post. Your phone location must match.'
+                  : section === 'job' ? 'Post from your shop or work place. Your phone location must match.'
+                    : 'Stand near the item or property when you post. Your phone location must match.'} />
             <div className="mk-cats">
               {parents.map((p) => (
                 <button key={p.id} className={`mk-cat${parentId === p.id ? ' on' : ''}`} onClick={() => {
@@ -238,8 +256,9 @@ export default function MarketPostPage() {
             )}
             <div className="mk-card mk-stack">
               <h3 className="mk-title">Basics</h3>
-              <Field label="Title *" value={title} onChange={(v) => setTitle(v.slice(0, 120))} maxChars={120}
-                placeholder={isRent ? 'Example: 2 BHK house near bus stand' : 'Example: Hero Splendor 2019, good condition'} />
+              <Field label="Title (optional)" value={title} onChange={(v) => setTitle(v.slice(0, 120))} maxChars={120}
+                placeholder={Object.keys(values).length || locality.trim() ? autoTitle(cat?.name, values, locality) : isRent ? 'Example: 2 BHK house near bus stand' : 'Example: Hero Splendor 2019, good condition'} />
+              <div className="mk-cap">Leave it empty and we write it from your answers.</div>
               <Field label="Details" value={desc} onChange={(v) => setDesc(v.slice(0, 2000))} multiline maxChars={2000}
                 placeholder={isRent || isSale ? 'Water, parking, road, rules, nearby places...' : 'How old is it, any damage, bill or box, why you are selling...'} />
             </div>
@@ -267,8 +286,8 @@ export default function MarketPostPage() {
             </div>
             {fields.length > 0 && (
               <div className="mk-card mk-stack">
-                <h3 className="mk-title">More details</h3>
-                {fields.map((f) => {
+                <h3 className="mk-title">{fields.some((f) => f.required) ? 'About it' : 'More details'}</h3>
+                {fields.filter((f) => f.required || showMore || !fields.some((x) => x.required)).map((f) => {
                   const label = f.label + (f.required ? ' *' : '');
                   if (f.type === 'select') {
                     return (
@@ -293,6 +312,11 @@ export default function MarketPostPage() {
                       onChange={(t) => setValues({ ...values, [f.key]: f.type === 'number' ? t.replace(/\D/g, '').slice(0, f.key === 'year' ? 4 : 9) : t.slice(0, 100) })} />
                   );
                 })}
+                {fields.some((f) => f.required) && fields.some((f) => !f.required) && (
+                  <button className="mk-btn text" data-testid="post-more-details" onClick={() => setShowMore(!showMore)}>
+                    {showMore ? 'Hide the extra questions' : `Add more details (optional, ${fields.filter((f) => !f.required).length})`}
+                  </button>
+                )}
               </div>
             )}
             <div className="mk-card mk-stack">
@@ -335,7 +359,8 @@ export default function MarketPostPage() {
                 </button>
               )}
             </div>
-            <h2 className="mk-h2" style={{ marginTop: 8 }}>Proof</h2>
+            {/* the selfie is asked only where the City Admin requires it, the video only where the City Admin shows it */}
+            {(needSelfie || showVideo) && <h2 className="mk-h2" style={{ marginTop: 8 }}>{needSelfie ? 'Proof' : 'Video'}</h2>}
             <input ref={selfieInput} type="file" accept="image/*" capture="user" hidden onChange={async (e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
@@ -345,14 +370,14 @@ export default function MarketPostPage() {
               if (selfie) URL.revokeObjectURL(selfie.url);
               setSelfie({ blob: b, url: URL.createObjectURL(b) });
             }} />
-            <button className={`mk-tile${selfie ? ' done' : ''}`} onClick={() => selfieInput.current?.click()}>
+            {needSelfie && <button className={`mk-tile${selfie ? ' done' : ''}`} onClick={() => selfieInput.current?.click()}>
               <span className="ic">{selfie ? <img src={selfie.url} alt="Selfie" /> : <Camera size={26} />}</span>
               <span className="mk-grow">
                 <b style={{ fontSize: 14 }}>{(isRent ? 'Selfie at the place' : 'Selfie with the item') + (needSelfie ? '' : ' (optional)')}</b>
                 <div className="mk-cap" style={{ color: selfie ? 'var(--mk-brand)' : 'var(--mk-ink2)' }}>{selfie ? 'Selfie taken' : 'Only Sndmart sees it. It shows you are really there.'}</div>
               </span>
               <span className="act">{selfie ? 'Retake' : 'Take'}</span>
-            </button>
+            </button>}
             <input ref={videoInput} type="file" accept="video/*" capture="environment" hidden onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
@@ -361,7 +386,7 @@ export default function MarketPostPage() {
               setVideo(f);
               setError(null);
             }} />
-            <button className={`mk-tile${video ? ' done' : ''}`} onClick={() => videoInput.current?.click()}>
+            {showVideo && <button className={`mk-tile${video ? ' done' : ''}`} onClick={() => videoInput.current?.click()}>
               <span className="ic">{video ? <Check size={26} /> : <Video size={26} />}</span>
               <span className="mk-grow">
                 <b style={{ fontSize: 14 }}>{!needVideo ? (isRent ? 'Walk-through video (optional)' : 'Short video (optional)') : isRent ? 'Walk-through video' : 'Explain video'}</b>
@@ -370,29 +395,22 @@ export default function MarketPostPage() {
                 </div>
               </span>
               <span className="act">{video ? 'Record again' : 'Record'}</span>
-            </button>
-            <div className="mk-cap">Photos are made small automatically (about 50 KB) and videos can be at most 5 MB, so everything uploads fast.</div>
-            {error && <Notice text={error} />}
-          </div>
-        )}
-
-        {step === 3 && (
-          <div className="mk-stack">
-            <h1 className="mk-h1">Check and post</h1>
+            </button>}
+            <div className="mk-cap">{showVideo ? 'Photos are made small automatically (about 50 KB) and videos can be at most 5 MB, so everything uploads fast.' : 'Photos are made small automatically (about 50 KB), so they upload fast.'}</div>
+            {/* a short look at the post before it goes out (this used to be a fourth step) */}
+            <h2 className="mk-h2" style={{ marginTop: 8 }}>Your post</h2>
             <div className="mk-card tight">
               <div className="mk-rowpost">
                 <div className="thumb">{photos[0] ? <img src={photos[0].url} alt="" /> : null}</div>
                 <div className="mk-grow mk-stack" style={{ gap: 2 }}>
                   <PriceText price={Number(price) || 0} period={isSale ? 'once' : period} />
-                  <span className="mk-title">{title.trim() || 'No title yet'}</span>
+                  <span className="mk-title">{finalTitle || 'No title yet'}</span>
                   <span className="mk-sm">{[locality.trim() || null, cat?.name].filter(Boolean).join('  ·  ')}</span>
                 </div>
               </div>
             </div>
             <div className="mk-card flush">
-              <ReviewRow title="Details" ok={missingDetails.length === 0} sub={missingDetails.length === 0 ? `Title, ${priceWord} and details added` : `Add ${joinAnd(missingDetails)}`} onEdit={() => setStep(1)} />
-              <ReviewRow title="Photos and video" ok={missingMedia.length === 0}
-                sub={missingMedia.length === 0 ? `${photos.length} photos${selfie ? ', selfie' : ''}${video ? ', video' : ''}` : `Add ${joinAnd(missingMedia)}`} onEdit={() => setStep(2)} />
+              <ReviewRow title="Price and details" ok={missingDetails.length === 0} sub={missingDetails.length === 0 ? `${priceWord.charAt(0).toUpperCase() + priceWord.slice(1)} and details added` : `Add ${joinAnd(missingDetails)}`} onEdit={() => setStep(1)} />
               <ReviewRow title="Location" ok={!pinTooFar && !!pinAt} sub={!pinAt ? 'Waiting for your location' : pinTooFar ? 'Move the pin closer' : 'Pin set on the map'} onEdit={() => setStep(1)} />
             </div>
             <Notice tone="info" text="Sndmart may check your post before buyers see it. You will get a notification." />
@@ -401,7 +419,7 @@ export default function MarketPostPage() {
         )}
       </div>
 
-      {(step === 1 || step === 2) && (
+      {step === 1 && (
         <div className="mk-bar">
           <div className="mk-bar-in">
             {missing.length > 0 && <div className="mk-cap mk-clamp2">Add {joinAnd(missing)}</div>}
@@ -412,11 +430,12 @@ export default function MarketPostPage() {
           </div>
         </div>
       )}
-      {step === 3 && (
+      {step === 2 && (
         <div className="mk-bar">
           <div className="mk-bar-in">
+            {!busy && missingMedia.length > 0 && <div className="mk-cap mk-clamp2">Add {joinAnd(missingMedia)}</div>}
             {busy && <><div className="mk-progress"><span style={{ width: `${Math.round(progress * 100)}%` }} /></div><div className="mk-cap">{progressText}</div></>}
-            <button className="mk-btn primary block" disabled={!canPost} onClick={post}><Upload size={18} />{busy ? 'Posting...' : 'Post listing'}</button>
+            <button className="mk-btn primary block" disabled={!canPost} onClick={post}><Upload size={18} />{busy ? 'Posting...' : 'Post free'}</button>
             {!busy && <div className="mk-cap" style={{ textAlign: 'center' }}>{marketRupees(Number(price) || 0, isSale ? 'once' : period)} · {cat?.name ?? ''}</div>}
           </div>
         </div>

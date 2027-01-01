@@ -17,7 +17,13 @@ export interface MarketSettings {
   reviewHours: number;
   requireListingVideo: boolean;
   requirePlaceSelfie: boolean;
+  /** City Admin switches, off until turned on: the new seller's selfie video, and the video of a post. */
+  showSellerVideo: boolean;
+  showListingVideo: boolean;
 }
+
+/** Food and Stores switches of one city. Both off = the site shows only Property and Second-hand. */
+export interface CitySections { food: boolean; stores: boolean }
 
 export interface MarketCategory {
   id: string;
@@ -26,6 +32,8 @@ export interface MarketCategory {
   kind: string;
   minPrice: number;
   imageUrl: string | null;
+  /** The server's short name (veh_two, rent_house...), when it sends it. */
+  slug?: string | null;
 }
 
 export interface MarketField {
@@ -65,6 +73,10 @@ export interface MarketListing {
   expiresAt: string | null;
   /** The post's own (leaf) category. */
   categoryId?: string | null;
+  /** When it went live (ISO time), for "3 h ago". */
+  publishedAt?: string | null;
+  /** The post's details (bhk, poster_type, year, km_driven...), when the server sends them. */
+  attrs?: Record<string, string>;
 }
 
 export interface MarketDetail {
