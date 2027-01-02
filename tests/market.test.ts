@@ -1,6 +1,5 @@
 // Unit tests for the Marketplace rules (run with `npm test`). They match the Android app's rules and words.
-import {
-  offerTag, test } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   attrLabel,
