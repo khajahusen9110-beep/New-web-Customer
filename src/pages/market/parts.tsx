@@ -389,17 +389,17 @@ export function useFavorites() {
 
 const SAFETY_LINES: [ReactNode, string][] = [
   [<ShieldCheck size={18} />, 'Every seller is checked: phone number and a selfie video.'],
-  [<Lock size={18} />, "The seller's number opens only after they accept your offer."],
+  [<Lock size={18} />, "Property: signed-in buyers can ask for the owner's number. Second-hand: it opens only after the seller accepts your offer."],
   [<BanknoteX size={18} />, 'Never pay any advance before you see the house or item and meet the seller.'],
   [<KeyRound size={18} />, 'Sndmart never asks for your OTP, UPI PIN or a QR scan.'],
   [<Flag size={18} />, 'See something wrong? Tap Report. We check every report.'],
 ];
 
-export function SafetyStrip({ onTips }: { onTips: () => void }) {
+export function SafetyStrip({ onTips, offers = false }: { onTips: () => void; offers?: boolean }) {
   return (
     <button className="mk-strip" onClick={onTips}>
       <Shield size={22} />
-      <span className="mk-grow"><b>Safe by design</b><small>Number opens only after the seller accepts your offer.</small></span>
+      <span className="mk-grow"><b>Safe by design</b><small>{offers ? 'Number opens only after the seller accepts your offer.' : 'See it yourself before you pay anyone.'}</small></span>
       <span className="tips">Safety tips</span>
       <ChevronRight size={18} color="var(--mk-brand)" />
     </button>

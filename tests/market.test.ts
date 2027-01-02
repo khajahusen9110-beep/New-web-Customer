@@ -1,5 +1,6 @@
 // Unit tests for the Marketplace rules (run with `npm test`). They match the Android app's rules and words.
-import { test } from 'node:test';
+import {
+  offerTag, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   attrLabel,
@@ -148,7 +149,7 @@ test('filters: count, server sort and when new arguments are sent', () => {
 
 test('server error codes become plain words, whole codes only', () => {
   assert.equal(friendlyError('SELLER_BLOCKED', 'x'), 'Your seller account is blocked. Contact support.');
-  assert.equal(friendlyError('error: BLOCKED', 'x'), 'You cannot send an offer on this post.');
+  assert.equal(friendlyError('error: BLOCKED', 'x'), 'You cannot contact this seller.');
   assert.equal(friendlyError('DEVICE_BLOCKED', 'x'), 'This device cannot post. Contact support.');
   assert.equal(friendlyError('duplicate key value violates unique constraint', 'x'), 'You already did this.');
   assert.equal(friendlyError('TypeError: Failed to fetch', 'x'), 'No internet. Try again.');
@@ -183,4 +184,10 @@ test('photo fingerprint matches the app (dHash, signed 64-bit)', () => {
   assert.equal(dHash(falling), '-1');
   const rising = Array.from({ length: 72 }, (_, i) => (i % 9) * 10);
   assert.equal(dHash(rising), '0');
+});
+
+test('a number request is not shown as an offer', () => {
+  assert.deepEqual(offerTag({ status: 'accepted', isMine: true, isContact: true, sellerSide: false }), ['Number', 'success']);
+  assert.deepEqual(offerTag({ status: 'accepted', isMine: false, isContact: true, sellerSide: true }), ['New buyer', 'success']);
+  assert.deepEqual(offerTag({ status: 'accepted', isMine: true }), ['Accepted', 'success']);
 });

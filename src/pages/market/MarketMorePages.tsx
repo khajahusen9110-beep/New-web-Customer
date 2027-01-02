@@ -267,7 +267,7 @@ export function MarketDashboardPage() {
         {error && <Notice text={error} />}
         {!loading && stats.length > 0 && (
           <div className="mk-row" style={{ gap: 10, alignItems: 'stretch' }}>
-            {([[<Eye size={18} />, stats.reduce((a, s) => a + s.views7d, 0), 'Views (7 days)'], [<Heart size={18} />, stats.reduce((a, s) => a + s.favourites, 0), 'Saved by'], [<TagIcon size={18} />, stats.reduce((a, s) => a + s.offers, 0), 'Offers']] as [ReactNode, number, string][]).map(([icon, v, label]) => (
+            {([[<Eye size={18} />, stats.reduce((a, s) => a + s.views7d, 0), 'Views (7 days)'], [<Heart size={18} />, stats.reduce((a, s) => a + s.favourites, 0), 'Saved by'], [<TagIcon size={18} />, stats.reduce((a, s) => a + s.offers, 0), 'Buyers']] as [ReactNode, number, string][]).map(([icon, v, label]) => (
               <div key={label} className="mk-card tight mk-grow">
                 <span style={{ color: 'var(--mk-ink2)' }}>{icon}</span>
                 <div className="mk-h1" style={{ marginTop: 8 }}>{v}</div>
@@ -277,7 +277,7 @@ export function MarketDashboardPage() {
           </div>
         )}
         {loading ? <><Skeleton height={120} /><Skeleton height={120} /></> : stats.length === 0 ? (
-          <EmptyState icon={<BarChart3 size={28} />} title="No posts yet" body="Post something and see here how many people look at it, save it and send offers." />
+          <EmptyState icon={<BarChart3 size={28} />} title="No posts yet" body="Post something and see here how many people look at it, save it and contact you." />
         ) : <SectionHead title="Your posts" />}
         {stats.map((s) => {
           const [tag, tone] = listingStatusTag(s.status);
@@ -294,7 +294,7 @@ export function MarketDashboardPage() {
               <div className="mk-chips mk-cap" style={{ gap: 16, color: 'var(--mk-ink)' }}>
                 <span>{s.viewsTotal} views · <span style={{ color: 'var(--mk-ink3)' }}>{s.views7d} this week</span></span>
                 <span>{s.favourites} saved</span>
-                <span>{s.offers} offers{s.offersPending > 0 && <span style={{ color: 'var(--mk-warn)' }}> · {s.offersPending} waiting</span>}</span>
+                <span>{s.offers} buyers{s.offersPending > 0 && <span style={{ color: 'var(--mk-warn)' }}> · {s.offersPending} waiting</span>}</span>
               </div>
               {s.status === 'live' && settings?.boostEnabled && (
                 <button className="mk-btn secondary gold block compact" style={{ marginTop: 12 }} disabled={busy} onClick={(e) => { e.stopPropagation(); setBoostFor(s); }}>

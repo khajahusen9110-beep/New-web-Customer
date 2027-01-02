@@ -6,7 +6,7 @@ import { BarChart3, Bell, Home, LocateFixed, Map as MapIcon, MapPin, Plus, Searc
 import { useSession } from '../../store/session';
 import { getCurrentPosition } from '../../lib/geo';
 import {
-  emptyFilter, filterCount, marketRupees, serverSort, SEARCH_IDEAS, trustTemperature,
+  emptyFilter, filterCount, marketRupees, phoneNote, serverSort, SEARCH_IDEAS, trustTemperature,
   type MarketCategory, type MarketFilter, type MarketListing, type MarketSettings,
 } from '../../lib/market';
 import { getCategories, getCategoryCounts, getMarketSettings, getNearby, saveSearch } from '../../lib/marketApi';
@@ -286,7 +286,7 @@ function ColdStart({ city, onSell }: { city?: string | null; onSell: () => void 
         </div>
       ))}
       <button className="mk-btn primary block" style={{ marginTop: 14 }} onClick={onSell}><Plus size={20} />Post free</button>
-      <div className="mk-cap" style={{ marginTop: 6 }}>Every post is checked by Sndmart. Your phone number stays hidden until you accept an offer.</div>
+      <div className="mk-cap" style={{ marginTop: 6 }}>Every post is checked by Sndmart. {phoneNote(null)}</div>
     </div>
   );
 }
