@@ -112,6 +112,8 @@ export interface MarketOffer {
   isMine: boolean;
   sellerSide: boolean;
   createdAt: string;
+  /** A property buyer asked for the number directly: no price, nothing to accept. */
+  isContact: boolean;
 }
 
 export interface MarketSeller { status: string; displayName: string; rejectionReason: string | null }
@@ -313,12 +315,20 @@ export function listingStatusNote(l: Pick<MarketListing, 'status' | 'needsConfir
       if (reason === 'seller_blocked') return 'Hidden because your seller account is blocked.';
       return reason ? `Hidden by Sndmart: ${reason}. Contact support if you have a question.` : 'Hidden by Sndmart. Contact support if you have a question.';
     case 'rejected': return `${reason ? `Not approved: ${reason}. ` : 'Not approved. '}Fix it and post again.`;
-    case 'expired': return 'This post expired. Post it again to get offers.';
+    case 'expired': return 'This post expired. Post it again to reach buyers.';
     default: return null;
   }
 }
 
-export function offerTag(o: Pick<MarketOffer, 'status' | 'isMine'>): [string, Tone] {
+/** What a seller is told about their phone number on a section's posts. */
+export function phoneNote(section: string | null | undefined): string {
+  if (section === 'property') return 'Signed-in buyers can ask for your WhatsApp number.';
+  if (section === 'item') return 'Your phone number stays hidden until you accept an offer.';
+  return 'Property buyers can ask for your number. For other posts it stays hidden until you accept an offer.';
+}
+
+export function offerTag(o: Pick<MarketOffer, 'status' | 'isMine'> & { isContact?: boolean; sellerSide?: boolean }): [string, Tone] {
+  if (o.isContact) return [o.sellerSide ? 'New buyer' : 'Number', 'success'];
   switch (o.status) {
     case 'pending': return o.isMine ? ['Waiting for reply', 'neutral'] : ['Waiting for you', 'warn'];
     case 'accepted': return ['Accepted', 'success'];
@@ -420,6 +430,8 @@ const ERRORS: Record<string, string> = {
   PHONE_REQUIRED: 'Enter your 10 digit phone number.',
   OFFER_NOT_ACCEPTED: 'The offer must be accepted first.',
   OFFER_LIMIT: 'Too many offers on this listing.',
+  TOO_MANY_CONTACTS: 'You asked for 10 numbers today. Try again tomorrow.',
+  NOT_PROPERTY: 'For this post, send an offer first.',
   PHOTOS_REQUIRED: 'Add at least 2 photos of the item.',
   VIDEO_REQUIRED: 'Record a short video that explains the item.',
   UNLOCK_PAYMENT_REQUIRED: "Pay the small unlock fee to see the seller's number.",
@@ -433,7 +445,7 @@ const ERRORS: Record<string, string> = {
   LISTING_NOT_AVAILABLE: 'This post is not available any more.',
   LISTING_NOT_ACTIVE: 'This post is not live, so you cannot do this now.',
   LISTING_NOT_FOUND: 'This post is not there any more.',
-  BLOCKED: 'You cannot send an offer on this post.',
+  BLOCKED: 'You cannot contact this seller.',
   BOOST_NOT_AVAILABLE: 'Boost is not open in your city right now.',
   BAD_STARS: 'Pick 1 to 5 stars.',
   BAD_PATH: 'Upload did not finish. Please try again.',

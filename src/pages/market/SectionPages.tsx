@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Heart, Home, LocateFixed, Map as MapIcon, MapPin, Play, Plus, Search, SearchX, SlidersHorizontal, Store, X } from 'lucide-react';
 import { useSession } from '../../store/session';
 import { getCurrentPosition } from '../../lib/geo';
-import { distanceText, emptyFilter, filterCount, serverSort, type MarketCategory, type MarketFilter, type MarketListing, type MarketSettings } from '../../lib/market';
+import { distanceText, emptyFilter, filterCount, phoneNote, serverSort, type MarketCategory, type MarketFilter, type MarketListing, type MarketSettings } from '../../lib/market';
 import { getCategories, getCategoryCounts, getMarketSettings, getNearby } from '../../lib/marketApi';
 import {
   SECOND_HAND_QUICK, chipOn, itemFacts, lakhPrice, postedAgo, posterOf, propertyEmoji, propertyFacts, propertyLabel, propertyQuickChips,
@@ -110,7 +110,7 @@ function Chips({ filter, chips, onFilter, onFilters, clear }: { filter: MarketFi
   );
 }
 
-function SellInvite({ emoji, title, body, button, onSell }: { emoji: string; title: string; body: string; button: string; onSell: () => void }) {
+function SellInvite({ emoji, title, body, button, section, onSell }: { emoji: string; title: string; body: string; button: string; section: string; onSell: () => void }) {
   return (
     <div className="mk-card" data-testid="section-invite">
       <div className="mk-row" style={{ gap: 12 }}>
@@ -118,7 +118,7 @@ function SellInvite({ emoji, title, body, button, onSell }: { emoji: string; tit
         <div className="mk-grow"><h2 className="mk-h2">{title}</h2><div className="mk-sm">{body}</div></div>
       </div>
       <button className="mk-btn primary block" style={{ marginTop: 14 }} onClick={onSell}><Plus size={20} />{button}</button>
-      <div className="mk-cap" style={{ marginTop: 6 }}>Every post is checked by Sndmart. Your phone number stays hidden until you accept an offer.</div>
+      <div className="mk-cap" style={{ marginTop: 6 }}>Every post is checked by Sndmart. {phoneNote(section)}</div>
     </div>
   );
 }
@@ -173,7 +173,7 @@ export function SecondHandPage() {
             {types.map((c) => <button key={c.id} className={`mk-pill${type === c.id ? ' on' : ''}`} onClick={() => { setType(type === c.id ? null : c.id); setFilter({ ...filter, attrs: {} }); }}>{secondHandEmoji(c.slug, c.name)} {c.name}</button>)}
           </div>
         )}
-        <SafetyStrip onTips={() => setShowSafety(true)} />
+        <SafetyStrip offers onTips={() => setShowSafety(true)} />
 
         <div className="mk-stack" style={{ gap: 10 }}>
           <div>
@@ -192,7 +192,7 @@ export function SecondHandPage() {
         ) : s.items.length === 0 && !s.error ? (
           filtering
             ? <EmptyState icon={<SearchX size={28} />} title="Nothing matches yet" body="Try another word or group. New things are posted every day." action="Show everything" onAction={clearAll} />
-            : <SellInvite emoji="♻️" title="Sell what you don't use" body="Bikes, mobiles, furniture, farm tools. Post free and meet buyers near your home." button="Sell something" onSell={sell} />
+            : <SellInvite emoji="♻️" title="Sell what you don't use" body="Bikes, mobiles, furniture, farm tools. Post free and meet buyers near your home." button="Sell something" section="item" onSell={sell} />
         ) : (
           <>
             <div className="sc-grid2">
@@ -298,7 +298,7 @@ export function PropertyPage() {
         ) : s.items.length === 0 && !s.error ? (
           filtering
             ? <EmptyState icon={<SearchX size={28} />} title="No posts match" body="Try another type or remove a filter. New houses are posted every week." action="Show all property" onAction={clearAll} />
-            : <SellInvite emoji="🏠" title="Have a house, room or shop?" body="Rent it out or sell it. Post free and people near you see it first." button="Post property free" onSell={post} />
+            : <SellInvite emoji="🏠" title="Have a house, room or shop?" body="Rent it out or sell it. Post free and people near you see it first." button="Post property free" section="property" onSell={post} />
         ) : (
           <div className="mk-stack">
             {s.items.map((l) => <PropertyRow key={l.id} l={l} fav={favs.has(l.id)} onFav={() => (isLoggedIn ? favs.toggle(l.id) : navigate('/auth'))} onOpen={() => navigate(`/market/${l.id}`)} />)}

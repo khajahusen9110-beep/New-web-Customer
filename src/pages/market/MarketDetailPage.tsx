@@ -3,17 +3,17 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Ban, CalendarCheck, CheckCircle2, ChevronRight, Flag, Languages, Navigation, Play, Share2, Tag as TagIcon, UserX, X,
+  ArrowLeft, Ban, CalendarCheck, CheckCircle2, ChevronRight, Flag, Languages, MessageCircle, Navigation, Play, Share2, Tag as TagIcon, UserX, X,
 } from 'lucide-react';
 import { useSession } from '../../store/session';
 import {
   REPORT_REASONS, SELLER_REPORT_REASONS, attrLabel, attrValue, distanceKm, distanceText, historyLine, isKannada, marketRupees, memberSince,
-  ratingText, sellerTypeLabel, shareText, shortDate, trustTemperature, listingShareUrl, isListingId,
+  ratingText, sellerTypeLabel, shareText, shortDate, trustTemperature, listingShareUrl, isListingId, whatsAppUrl,
   type MarketDetail, type MarketListing, type MarketSellerCard,
 } from '../../lib/market';
 import {
   blockSeller, deviceHash, getDetail, getMarketSettings, getNearby, getSellerCard, makeOffer, reportListing, reportSeller,
-  trackView, translatePost,
+  getContact, getUnlockInfo, requestContact, trackView, translatePost,
 } from '../../lib/marketApi';
 import { toast } from '../../components/ui';
 import {
@@ -40,7 +40,7 @@ export default function MarketDetailPage() {
   const [busy, setBusy] = useState(false);
   const [translated, setTranslated] = useState<[string, string | null] | null>(null);
   const [showTranslated, setShowTranslated] = useState(false);
-  const [dialog, setDialog] = useState<null | 'safety' | 'offer' | 'report' | 'sellerReport' | 'block' | 'video'>(null);
+  const [dialog, setDialog] = useState<null | 'contact' | 'safety' | 'offer' | 'report' | 'sellerReport' | 'block' | 'video'>(null);
   const [viewerAt, setViewerAt] = useState<number | null>(null);
   const [safetyRead, setSafetyRead] = useState(safetySeen());
 
@@ -126,6 +126,32 @@ export default function MarketDetailPage() {
   }
 
   const l = d.listing;
+  const property = l.kind === 'property';
+
+  /** Property: ask for the number. A fee is paid on the card in My offers; a free number opens WhatsApp. */
+  const getNumber = async () => {
+    // opened at the tap, so the browser does not block it as a pop-up
+    const win = window.open('about:blank', '_blank');
+    setDialog(null);
+    setBusy(true);
+    try {
+      const id = await requestContact(l.id);
+      const u = await getUnlockInfo(id);
+      if (u.required && !u.paid) { win?.close(); navigate('/market/offers'); return; }
+      const number = (await getContact(id))?.replace(/\D/g, '') ?? '';
+      if (!number) { win?.close(); setError('The number is not available.'); return; }
+      setInfo(`Owner's number: ${number}. It stays in My offers.`);
+      setError(null);
+      const url = whatsAppUrl(number, `Hi, I saw your listing "${l.title}" on Sndmart.`);
+      if (win) win.location.href = url;
+      else window.open(url, '_blank', 'noopener');
+    } catch (e) {
+      win?.close();
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const kn = isKannada(l.title + (d.description ?? ''));
   const hasPlace = d.lat != null && d.lng != null && d.lat !== 0;
   const facts: [string, string][] = [
@@ -224,7 +250,11 @@ export default function MarketDetailPage() {
         </div>
 
         {!mine && (
-          <Steps title="How contact works" warning="Never pay any advance before you see the place and meet the seller. Sndmart never asks for OTP or UPI PIN." steps={[
+          <Steps title="How contact works" warning="Never pay any advance before you see the place and meet the seller. Sndmart never asks for OTP or UPI PIN." steps={property ? [
+            ['Get the number', 'Tap Get WhatsApp number. The owner gets your name and number too.'],
+            ...(unlockFee > 0 ? [[`Pay ${marketRupees(unlockFee)} once`, 'Only the fee is paid here. The price is between you and the owner.'] as [string, string]] : []),
+            ['Talk on WhatsApp', 'Fix a time to see the property.'],
+          ] : [
             ['Make an offer', 'Send your price. You can add a short message.'],
             ['Seller accepts', 'Or sends a counter offer. You see it in My offers.'],
             ['WhatsApp opens', `${unlockFee > 0 ? `After a one-time fee of ${marketRupees(unlockFee)}. ` : ''}The seller's WhatsApp number is hidden until then.`],
@@ -237,7 +267,7 @@ export default function MarketDetailPage() {
             <div className="mk-sm">{l.locality ?? 'Near the circle on the map'}</div>
             {d.approximate && !mine && (
               <div className="mk-cap" style={{ marginTop: 2 }}>
-                The map shows the area, within about 500 m. You get the exact place after the seller accepts your offer.
+                The map shows the area, within about 500 m. {property ? "You get the exact place after you get the owner's number." : 'You get the exact place after the seller accepts your offer.'}
               </div>
             )}
             <div style={{ marginTop: 12 }}>
@@ -271,7 +301,7 @@ export default function MarketDetailPage() {
 
         {info && <Notice tone="success" text={info} />}
         {error && <Notice text={error} />}
-        {mine && <Notice tone="info" text="This is your post. Offers from buyers show in My offers." action="My offers" onAction={() => navigate('/market/offers')} />}
+        {mine && <Notice tone="info" text="This is your post. Buyers who contact you show in My offers." action="My offers" onAction={() => navigate('/market/offers')} />}
 
         {related.length > 0 && (
           <div className="mk-stack">
@@ -296,7 +326,9 @@ export default function MarketDetailPage() {
         <div className="mk-bar">
           <div className="mk-bar-in" style={{ flexDirection: 'row', alignItems: 'center' }}>
             <div className="mk-grow"><div className="mk-cap">Asking price</div><PriceText price={l.price} period={l.period} /></div>
-            <button className="mk-btn primary" onClick={() => needLogin(() => setDialog(safetyRead ? 'offer' : 'safety'))}><TagIcon size={18} />Make an offer</button>
+            {property
+              ? <button className="mk-btn primary" disabled={busy} onClick={() => needLogin(() => setDialog('contact'))}><MessageCircle size={18} />{busy ? 'Please wait...' : 'Get WhatsApp number'}</button>
+              : <button className="mk-btn primary" onClick={() => needLogin(() => setDialog(safetyRead ? 'offer' : 'safety'))}><TagIcon size={18} />Make an offer</button>}
           </div>
         </div>
       )}
@@ -310,6 +342,9 @@ export default function MarketDetailPage() {
         </div>
       )}
 
+      <SafetyDialog open={dialog === 'contact'} fee={null} confirmLabel="I agree, get the number"
+        intro={`The owner gets your name and phone number too.${unlockFee > 0 ? ` The number fee is ${marketRupees(unlockFee)}, paid once in My offers.` : ''} Please read this first.`}
+        onAgree={() => { markSafetySeen(); setSafetyRead(true); void getNumber(); }} onClose={() => setDialog(null)} />
       <SafetyDialog open={dialog === 'safety'} fee={null} confirmLabel="I agree, make an offer"
         intro="Your offer goes to the seller. If they accept, you can open their WhatsApp. Please read this first."
         onAgree={() => { markSafetySeen(); setSafetyRead(true); setDialog('offer'); }} onClose={() => setDialog(null)} />
@@ -323,7 +358,7 @@ export default function MarketDetailPage() {
       <Sheet open={dialog === 'block'} onClose={() => setDialog(null)} title="Block this seller?"
         footer={<><button className="mk-btn secondary" onClick={() => setDialog(null)}>Cancel</button>
           <button className="mk-btn primary" disabled={busy} onClick={() => act(() => blockSeller(d.sellerId), 'Seller blocked.', () => navigate('/market'))}>Block</button></>}>
-        <p className="mk-body" style={{ margin: 0, color: 'var(--mk-ink2)' }}>You will not see this seller's posts any more, and they cannot send you offers. You can undo this later in Saved.</p>
+        <p className="mk-body" style={{ margin: 0, color: 'var(--mk-ink2)' }}>You will not see this seller's posts any more, and they cannot contact you. You can undo this later in Saved.</p>
       </Sheet>
     </div>
   );

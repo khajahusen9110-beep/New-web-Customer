@@ -108,18 +108,18 @@ export default function MarketOffersPage() {
           {message && <Notice tone="success" text={message} />}
           {error && <Notice text={error} />}
           {loading ? <><Skeleton height={140} /><Skeleton height={140} /></> : offers.length === 0 ? (
-            <EmptyState icon={<TagIcon size={28} />} title="No offers yet" body="Find a post you like and tap Make an offer. Offers on your own posts show here too." />
+            <EmptyState icon={<TagIcon size={28} />} title="Nothing here yet" body="Numbers you asked for and second-hand offers show here, and buyers of your own posts too." />
           ) : null}
-          {selling.length > 0 && <SectionHead title="Offers on your posts" sub={`${selling.length} ${selling.length === 1 ? 'offer' : 'offers'}`} />}
+          {selling.length > 0 && <SectionHead title="On your posts" sub={`${selling.length} ${selling.length === 1 ? 'buyer' : 'buyers'}`} />}
           {selling.map(card)}
-          {buying.length > 0 && <SectionHead title="Offers you made" sub={`${buying.length} ${buying.length === 1 ? 'offer' : 'offers'}`} />}
+          {buying.length > 0 && <SectionHead title="Posts you asked about" sub={`${buying.length} ${buying.length === 1 ? 'post' : 'posts'}`} />}
           {buying.map(card)}
         </div>
       </div>
       <MarketNav selected="offers" />
 
       <SafetyDialog open={!!safetyFor} fee={fee}
-        intro={safetyFor?.[0].sellerSide ? 'Before you talk to the buyer, please read this.' : 'The seller accepted your offer. Before you talk to the seller, please read this.'}
+        intro={safetyFor?.[0].sellerSide ? 'Before you talk to the buyer, please read this.' : safetyFor?.[0].isContact ? 'Before you talk to the owner, please read this.' : 'The seller accepted your offer. Before you talk to the seller, please read this.'}
         confirmLabel={fee != null ? `I agree, pay ${marketRupees(fee)}` : 'I agree, open WhatsApp'}
         onClose={() => setSafetyFor(null)}
         onAgree={() => {
@@ -152,10 +152,12 @@ function OfferCard({ o, number, busy, onOpen, onAccept, onReject, onCounter, onW
         <button className="mk-grow mk-title mk-clamp2" style={{ textAlign: 'left', background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit' }} onClick={onOpen}>{o.listingTitle}</button>
         <Tag text={tag} tone={tone} />
       </div>
-      <div className="mk-row" style={{ marginTop: 10, alignItems: 'baseline' }}>
-        <span className="mk-sm">{o.isMine ? 'You offered' : o.sellerSide ? 'Buyer offered' : 'Seller replied'}</span>
-        <span className="mk-price">{marketRupees(o.amount)}</span>
-      </div>
+      {o.isContact ? <div className="mk-sm" style={{ marginTop: 10 }}>{o.sellerSide ? 'A buyer asked for your number.' : "You asked for the owner's number."}</div> : (
+        <div className="mk-row" style={{ marginTop: 10, alignItems: 'baseline' }}>
+          <span className="mk-sm">{o.isMine ? 'You offered' : o.sellerSide ? 'Buyer offered' : 'Seller replied'}</span>
+          <span className="mk-price">{marketRupees(o.amount)}</span>
+        </div>
+      )}
       {o.message?.trim() && <div className="mk-sm" style={{ marginTop: 8, padding: 10, borderRadius: 12, background: 'var(--mk-canvas)', color: 'var(--mk-ink)' }}>"{o.message}"</div>}
       {shortDate(o.createdAt) && <div className="mk-cap" style={{ marginTop: 6 }}>{shortDate(o.createdAt)}</div>}
       {o.status === 'pending' && !o.isMine && (
@@ -169,7 +171,7 @@ function OfferCard({ o, number, busy, onOpen, onAccept, onReject, onCounter, onW
       {o.status === 'accepted' && (
         <>
           <button className="mk-btn primary block" style={{ marginTop: 14 }} disabled={busy} onClick={onWhatsApp}>
-            <MessageCircle size={18} />{busy ? 'Please wait...' : o.sellerSide ? 'WhatsApp the buyer' : 'WhatsApp the seller'}
+            <MessageCircle size={18} />{busy ? 'Please wait...' : o.sellerSide ? 'WhatsApp the buyer' : o.isContact ? 'WhatsApp the owner' : 'WhatsApp the seller'}
           </button>
           {number && <div className="mk-row" style={{ marginTop: 10 }}><Phone size={16} color="var(--mk-ink2)" /><b style={{ fontSize: 14 }}>Number: {number}</b></div>}
           {!o.sellerSide && (

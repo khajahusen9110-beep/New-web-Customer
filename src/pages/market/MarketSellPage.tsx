@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Ban, Check, Hourglass, IdCard, Lock, Package, Plus, RefreshCw, RotateCw, CalendarCheck, CheckCircle2, Video, BadgeCheck } from 'lucide-react';
 import { useSession } from '../../store/session';
 import {
-  endsSoonText, joinAnd, listingStatusNote, listingStatusTag, reviewTimeText, phoneDigits, videoSizeOk,
+  endsSoonText, joinAnd, listingStatusNote, listingStatusTag, reviewTimeText, phoneDigits, phoneNote, videoSizeOk,
   type MarketListing, type MarketSeller, type MarketSettings,
 } from '../../lib/market';
 import {
@@ -70,7 +70,7 @@ export default function MarketSellPage() {
       <TopBar title="Sell on Sndmart" onBack={() => navigate('/market')} />
       <div className="mk-wrap">
         {!loaded ? <div className="mk-skel" style={{ height: 220 }} /> : !s || s.status === 'rejected' ? (
-          <BecomeSeller userId={userId ?? ''} cityId={city?.id ?? ''} knownPhone={userPhone} rejection={s?.rejectionReason ?? null}
+          <BecomeSeller userId={userId ?? ''} cityId={city?.id ?? ''} knownPhone={userPhone} rejection={s?.rejectionReason ?? null} section={section}
             reviewHours={settings?.reviewHours ?? null} showVideo={settings?.showSellerVideo === true} onDone={() => setReload((r) => r + 1)} />
         ) : s.status === 'pending' ? (
           <SellerPending reviewHours={settings?.reviewHours ?? null} onCheck={() => setReload((r) => r + 1)} />
@@ -142,8 +142,8 @@ function SellerPending({ reviewHours, onCheck }: { reviewHours: number | null; o
   );
 }
 
-function BecomeSeller({ userId, cityId, knownPhone, rejection, reviewHours, showVideo, onDone }: {
-  userId: string; cityId: string; knownPhone: string | null; rejection: string | null; reviewHours: number | null;
+function BecomeSeller({ userId, cityId, knownPhone, rejection, section, reviewHours, showVideo, onDone }: {
+  userId: string; cityId: string; knownPhone: string | null; rejection: string | null; section: string | null; reviewHours: number | null;
   /** City Admin > Marketplace > "Selfie video" switch; off = the step is not shown at all */
   showVideo: boolean; onDone: () => void;
 }) {
@@ -188,7 +188,7 @@ function BecomeSeller({ userId, cityId, knownPhone, rejection, reviewHours, show
       <div className="mk-card mk-stack">
         <h3 className="mk-title">About you</h3>
         <Field label="Your name" value={name} onChange={(v) => setName(v.slice(0, 80))} placeholder="Name buyers will see" />
-        <Field label="Phone number" value={phone} onChange={(v) => setPhone(v.replace(/\D/g, '').slice(0, 10))} prefix="+91" phone helper="Hidden from buyers until you accept their offer." />
+        <Field label="Phone number" value={phone} onChange={(v) => setPhone(v.replace(/\D/g, '').slice(0, 10))} prefix="+91" phone helper={phoneNote(section)} />
         <div className="mk-stack" style={{ gap: 8 }}>
           <b style={{ fontSize: 14 }}>I am a</b>
           <div className="mk-chips">

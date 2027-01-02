@@ -362,6 +362,9 @@ export async function trackView(listingId: string, deviceHash: string | null) {
 export const makeOffer = (listingId: string, amount: number, message: string | null) =>
   rpc('mp_make_offer', { p_listing_id: listingId, p_amount: amount, p_message: message?.trim() || null });
 
+/** Property: asks for the owner's number. Returns the id that the number, fee, place and rating hang on. */
+export const requestContact = async (listingId: string): Promise<string> => String(await rpc('mp_request_contact', { p_listing_id: listingId }));
+
 export const respondOffer = (offerId: string, action: 'accept' | 'reject' | 'counter', counter: number | null = null) =>
   rpc('mp_respond_offer', { p_offer_id: offerId, p_action: action, p_counter_amount: counter });
 
@@ -387,12 +390,16 @@ export async function getUnlockInfo(offerId: string): Promise<MarketUnlock> {
   return { required: bool(o, 'required'), amount: num(o, 'amount') ?? 0, paid: bool(o, 'paid') };
 }
 
+const offerRows = (extra: string) => supabase
+  .from('mp_offers')
+  .select(`id,listing_id,amount,message,made_by,status,buyer_id,created_at${extra},mp_listings(title,seller_id)`)
+  .order('created_at', { ascending: false })
+  .limit(60);
+
 export async function getMyOffers(userId: string): Promise<MarketOffer[]> {
-  const { data, error } = await supabase
-    .from('mp_offers')
-    .select('id,listing_id,amount,message,made_by,status,buyer_id,created_at,mp_listings(title,seller_id)')
-    .order('created_at', { ascending: false })
-    .limit(60);
+  let { data, error } = await offerRows(',is_contact');
+  // before the property SQL the server does not know is_contact
+  if (error) ({ data, error } = await offerRows(''));
   if (error) fail(error, 'Could not load');
   return rows(data).map((o) => {
     const l = (o.mp_listings ?? {}) as Row;
@@ -408,6 +415,7 @@ export async function getMyOffers(userId: string): Promise<MarketOffer[]> {
       isMine: (sellerSide ? 'seller' : 'buyer') === o.made_by,
       sellerSide,
       createdAt: str(o, 'created_at') ?? '',
+      isContact: o.is_contact === true,
     };
   });
 }
